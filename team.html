@@ -32,6 +32,9 @@
 .land .st{font-size:13px;text-align:right}
 .land.mine{background:#1b2c40}
 .can{color:#6be39d;font-weight:700}
+.hold{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;opacity:.6}
+.hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(229,72,77,.45)}
+.hold span{position:relative}
 #scan video{width:min(92vw,480px);border-radius:14px;background:#000}
 #scan .stack{justify-items:center}
 </style>
@@ -65,7 +68,7 @@
     <section class="mapbox"><svg id="map" viewBox="0 0 1600 900" role="img" aria-label="우리 팀 기준 점령 지도"></svg></section>
     <section class="card"><h3>땅 9개</h3><div class="lands" id="lands"></div></section>
     <section class="card"><h3>우리 팀 조</h3><div id="mates"></div><p class="sub" style="margin:6px 0 0">상대 팀 조의 위치는 보이지 않습니다.</p></section>
-    <p class="sub" style="text-align:center"><button class="ghost sm" id="logout">다른 조로 들어가기</button></p>
+    <p class="sub" style="text-align:center"><button class="ghost sm hold" id="logout"><i></i><span>다른 조로 들어가기 (3초 길게 누르기)</span></button></p>
   </div>
 </div>
 <div class="ov" id="scan"><div class="stack"><video playsinline muted></video><p>방 담당자 폰의 QR을 비춰 주세요</p><button id="scanClose">닫기</button></div></div>
@@ -102,7 +105,18 @@
     document.title = JR.groupName(setup, me) + ' · 점령전';
   }
   $('tokGo').onclick = () => { localStorage.setItem(TK, $('tok').value.trim().toLowerCase()); login(); render(); };
-  $('logout').onclick = () => { if (confirm('이 폰에서 조 로그인을 지울까요?')) { localStorage.removeItem(TK); login(); } };
+  // 실수로 누르지 않도록 3초 동안 길게 눌러야 동작
+  {
+    const b = $('logout'), bar = b.querySelector('i'); let tm = 0;
+    const stop = () => { clearTimeout(tm); tm = 0; bar.style.transition = 'none'; bar.style.width = '0'; };
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); stop();
+      requestAnimationFrame(() => { bar.style.transition = 'width 3s linear'; bar.style.width = '100%'; });
+      tm = setTimeout(() => { stop(); if (confirm('이 폰에서 조 로그인을 지울까요?\n다시 들어오려면 조 카드 QR을 찍어야 합니다.')) { localStorage.removeItem(TK); login(); } }, 3000);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  }
 
   const recalc = () => { if (setup) st = JR.compute(setup, events, S.now()); };
   S.open(eid, {

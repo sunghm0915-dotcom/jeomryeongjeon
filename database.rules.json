@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "meta": { ".read": true, ".write": true },
+    "ev": {
+      "$eid": {
+        ".read": true,
+        "setup": { ".write": true },
+        "log": {
+          ".write": "!newData.exists()",
+          "$id": {
+            ".write": "!data.exists()",
+            ".validate": "newData.hasChildren(['type', 'at']) && newData.child('at').val() === now"
+          }
+        }
+      }
+    }
+  }
+}

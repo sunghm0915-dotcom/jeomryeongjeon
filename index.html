@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>점령전 실시간 지도</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=5">
+<style>
+.wrap{max-width:760px;margin:0 auto;padding:28px 18px 60px;display:grid;gap:16px}
+h1{font-size:44px}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.links a{display:block;text-decoration:none;color:var(--ink)}
+.links a b{font:400 26px "Do Hyeon";color:var(--gold);display:block}
+ol li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>점령전 실시간 지도</h1>
+  <p class="sub">2027 행복투어 · <span id="mode"></span> · 현재 행사: <b id="cur"></b></p>
+  <div class="links">
+    <a class="card" id="lMap" href="map.html"><b>메인 지도</b>본부 프로젝터 (16:9). 두 번 클릭하면 전체 화면</a>
+    <a class="card" href="admin.html" id="lAdmin"><b>관리자</b>본부 노트북. 타임 시작·종료, 설정, 되돌리기</a>
+    <a class="card" href="print.html" id="lPrint"><b>인쇄물</b>조 카드, 담당자 카드, 종이 기록표</a>
+  </div>
+  <div class="card">
+    <h3>방 담당자 화면과 조별 앱은?</h3>
+    <p>각자 받은 링크(인쇄물의 QR)로만 들어갑니다. 담당자는 PIN이 필요하고, 조는 조 카드 QR을 한 번 찍으면 됩니다.</p>
+  </div>
+  <div class="card" id="localHelp" hidden>
+    <h3>로컬 테스트 모드로 시험해 보기</h3>
+    <ol>
+      <li>관리자 화면을 열고 행사를 '테스트'로 고른 뒤 <b>설정 만들기</b></li>
+      <li>'링크 · PIN'에서 방 담당자 링크 하나와 조 앱 링크 하나를 새 탭으로 엽니다</li>
+      <li>관리자에서 <b>1타임 시작</b> → 조 앱에 담당자 화면의 숫자 5자리 입력 → 담당자 화면에서 시작·성공</li>
+      <li>'가짜 조 자동 진행'을 켜면 메인 지도에서 12조가 움직입니다</li>
+    </ol>
+    <p class="sub">로컬 모드는 이 브라우저의 탭끼리만 연결됩니다. 폰을 연결하려면 README의 Firebase 설정을 하세요.</p>
+  </div>
+</div>
+<script src="js/config.js?v=5"></script>
+<script src="js/core.js?v=5"></script>
+<script src="js/store.js?v=5"></script>
+<script>
+(async () => {
+  const S = JR.Store, eid = await S.resolveEvent(), e = '?e=' + encodeURIComponent(eid);
+  document.getElementById('mode').textContent = S.mode === 'firebase' ? 'Firebase 연결' : '로컬 테스트 모드';
+  document.getElementById('cur').textContent = JR.eventName(eid);
+  document.getElementById('localHelp').hidden = S.mode !== 'local';
+  for (const [id, p] of [['lMap', 'map.html'], ['lAdmin', 'admin.html'], ['lPrint', 'print.html']]) document.getElementById(id).href = p + e;
+})();
+</script>
+</body>
+</html>

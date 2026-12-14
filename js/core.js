@@ -1,0 +1,355 @@
+// 점령전 공통 코어: 상수, 기본값, 규칙 계산기(이벤트 기록 → 현재 상태)
+(function () {
+'use strict';
+const JR = window.JR = window.JR || {};
+
+JR.TEAMS = [
+  { name: '빨강', color: '#e5484d', sym: '★', ink: '#fff' },
+  { name: '파랑', color: '#2f7de1', sym: '▲', ink: '#fff' },
+  { name: '노랑', color: '#f2b705', sym: '●', ink: '#1d160b' },
+  { name: '초록', color: '#1f9d61', sym: '◆', ink: '#fff' },
+];
+JR.N_ROOMS = 9;
+JR.DEF_CFG = { roundSec: 900, rounds: 3, shieldSec: 120, coolSec: 180, enterSec: 120, queueMax: 3 };
+JR.CFG_INFO = [
+  ['roundSec', '타임 길이', '초'],
+  ['rounds', '타임 수', '번'],
+  ['shieldSec', '점령 보호막', '초'],
+  ['coolSec', '뺏긴 팀 재도전 제한', '초'],
+  ['enterSec', '입장 후 시작 대기 한도', '초'],
+  ['queueMax', '대기열 최대', '조'],
+];
+JR.DEFAULT_PEOPLE = ['모세', '노아', '다윗', '에스더', '다니엘', '요나', '느헤미야', '베드로', '바울'];
+JR.DEFAULT_ROOMS = ['1층 101호', '1층 102호', '1층 소예배실', '2층 201호', '2층 202호', '2층 203호', '3층 301호', '3층 302호', '지하 친교실'];
+JR.BIOS = {
+  '모세': '이집트에서 노예로 살던 이스라엘 백성을 이끌어 낸 지도자입니다. 하나님의 능력으로 홍해를 건넜습니다. (출애굽기 14장)',
+  '노아': '모두가 비웃을 때도 하나님 말씀대로 방주를 지어 가족과 동물들을 홍수에서 지켰습니다. (창세기 6~9장)',
+  '다윗': '양을 치던 소년이었지만 하나님을 믿고 물맷돌 하나로 거인 골리앗을 이겼습니다. (사무엘상 17장)',
+  '에스더': '죽을 수도 있다는 걸 알면서 왕 앞에 나아가 자기 민족을 구한 왕비입니다. (에스더 4~8장)',
+  '다니엘': '사자 굴에 던져질 줄 알면서도 하루 세 번 기도하기를 멈추지 않았습니다. (다니엘 6장)',
+  '요나': '하나님을 피해 도망치다 큰 물고기 배 속에 들어갔고, 결국 니느웨에 말씀을 전했습니다. (요나 1~3장)',
+  '느헤미야': '무너진 예루살렘 성벽을 백성과 함께 52일 만에 다시 쌓았습니다. (느헤미야 6장)',
+  '베드로': '예수님을 세 번 모른다고 했지만 다시 일어나 초대 교회를 세운 제자입니다. (요한복음 21장)',
+  '바울': '교회를 박해하던 사람이 예수님을 만나 온 세상에 복음을 전하는 사도가 되었습니다. (사도행전 9장)',
+  '욥': '모든 것을 잃는 고난 속에서도 하나님을 원망하지 않았습니다. (욥기 1~2장)',
+  '삼손': '하나님이 주신 큰 힘을 가진 사사입니다. 마지막 순간 다시 하나님께 기도했습니다. (사사기 16장)',
+  '삭개오': '예수님을 보려고 뽕나무에 올라간 세리입니다. 예수님을 만나 삶이 바뀌었습니다. (누가복음 19장)',
+};
+JR.PLAZA = { title: '승리', verse: '이사야 40:31' };
+
+// ---------- 작은 도구 ----------
+const fmt = JR.fmt = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+JR.fmtMs = ms => fmt(ms / 1000);
+JR.clock = ms => new Date(ms).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+JR.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+JR.qs = k => new URLSearchParams(location.search).get(k);
+JR.baseURL = () => location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
+const ALPH = 'abcdefghjkmnpqrstuvwxyz23456789';
+JR.rid = n => { let s = ''; for (const b of crypto.getRandomValues(new Uint8Array(n))) s += ALPH[b % ALPH.length]; return s; };
+JR.pin4 = () => String(1000 + crypto.getRandomValues(new Uint16Array(1))[0] % 9000);
+JR.setHTML = (el, html) => { if (el._h !== html) { el.innerHTML = html; el._h = html; } };
+// data-cd="시각" → 남은 시간, data-el="시각" → 지난 시간
+JR.tickTimers = (root, now) => {
+  root.querySelectorAll('[data-cd]').forEach(e => { e.textContent = JR.fmtMs(+e.dataset.cd - now); });
+  root.querySelectorAll('[data-el]').forEach(e => { e.textContent = JR.fmtMs(now - +e.dataset.el); });
+};
+JR.keepAwake = async () => {
+  if (!('wakeLock' in navigator)) return;
+  const req = async () => { try { await navigator.wakeLock.request('screen'); } catch (e) { /* 무시 */ } };
+  await req();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') req(); });
+};
+
+// ---------- 행사 설정 ----------
+JR.makeSetup = function (teams, gpt, prev) {
+  prev = prev || {};
+  const NG = teams * gpt, old = prev.groupTokens || [];
+  const people = prev.people || JR.DEFAULT_PEOPLE.slice();
+  return {
+    teams, groupsPerTeam: gpt,
+    people,
+    rooms: prev.rooms || JR.DEFAULT_ROOMS.slice(),
+    bios: prev.bios || people.map(p => JR.BIOS[p] || ''),
+    secret: prev.secret || JR.rid(16),
+    roomTokens: prev.roomTokens || [...Array(9)].map(() => JR.rid(8)),
+    pins: prev.pins || [...Array(9)].map(JR.pin4),
+    groupTokens: [...Array(NG)].map((_, i) => old[i] || JR.rid(6)),
+  };
+};
+JR.nGroups = s => s.teams * s.groupsPerTeam;
+JR.teamOf = (s, g) => Math.floor(g / s.groupsPerTeam);
+JR.groupName = (s, g) => { const t = JR.TEAMS[JR.teamOf(s, g)]; return `${t.sym} ${t.name} ${g + 1}조`; };
+JR.teamLabel = t => `${JR.TEAMS[t].sym} ${JR.TEAMS[t].name}`;
+JR.landName = (s, r) => `${s.people[r]}의 땅`;
+JR.bio = (s, r) => (s.bios && s.bios[r]) || JR.BIOS[s.people[r]] || '';
+
+// ---------- 동적 QR 코드 (30초마다 바뀌는 4자리) ----------
+function hash32(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+  return h >>> 0;
+}
+JR.QR_WIN = 30000;
+JR.roomCode = (secret, r, w) => String(hash32(secret + '|' + r + '|' + w) % 10000).padStart(4, '0');
+JR.codeOk = (secret, r, code, t) => {
+  const w = Math.floor(t / JR.QR_WIN);
+  return [w, w - 1, w + 1].some(x => JR.roomCode(secret, r, x) === String(code));
+};
+
+// ---------- 규칙 계산기 ----------
+// 기록(events)은 지우지 않고 쌓기만 하고, 현재 상태는 언제나 처음부터 다시 계산합니다.
+// 모든 클라이언트가 같은 기록 → 같은 상태를 얻습니다. 규칙에 맞지 않는 기록은 무시하고 이유를 남깁니다.
+const evTime = JR.evTime = e => (e.eff != null ? e.eff : e.at);
+JR.sortEvents = list => list.filter(e => e && typeof e.at === 'number').sort((a, b) => evTime(a) - evTime(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+JR.undoneSet = function (sorted) {
+  const undone = new Set();
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const e = sorted[i];
+    if (e.type === 'UNDO' && !undone.has(e.id)) undone.add(e.target);
+  }
+  return undone;
+};
+
+JR.compute = function (setup, events, now) {
+  const T = setup.teams, GP = setup.groupsPerTeam, NG = T * GP;
+  const sorted = JR.sortEvents(events);
+  const undone = JR.undoneSet(sorted);
+  const S = {
+    cfg: { ...JR.DEF_CFG }, phase: 'idle', round: 0, roundStart: 0, endAt: 0,
+    rooms: [...Array(9)].map(() => ({ owner: -1, by: -1, shield: 0, capAt: 0, front: null, queue: [], lost: [] })),
+    groups: [...Array(NG)].map((_, i) => ({ i, team: Math.floor(i / GP), loc: -1, caps: 0, tries: 0, notice: null })),
+    cool: {}, scores: Array(T).fill(0), succ: Array(T).fill(0), history: [], feed: [], res: {}, undone, sorted,
+  };
+  const R = S.rooms, G = S.groups, P = r => JR.landName(setup, r);
+
+  const coolUntil = (t, r) => S.cool[t + '-' + r] || 0;
+  function blockReason(g, r, x) {
+    const rm = R[r];
+    if (rm.owner === g.team) return '우리 팀 땅입니다';
+    if (x < rm.shield) return `보호막 ${JR.fmtMs(rm.shield - x)} 남음`;
+    const c = coolUntil(g.team, r) - x;
+    if (c > 0) return `${JR.fmtMs(c)} 후 재도전 가능`;
+    return null;
+  }
+  const note = (g, x, text, kind) => { g.notice = { at: x, text, kind }; };
+  const feed = (x, text, kind, extra) => S.feed.push({ at: x, text, kind, ...extra });
+
+  function promote(r, x) {
+    const rm = R[r];
+    while (!rm.front && rm.queue.length) {
+      const g = G[rm.queue.shift()], why = blockReason(g, r, x);
+      if (!why) { rm.front = { g: g.i, since: x, started: false }; note(g, x, `${P(r)} 차례입니다. 담당자에게 가세요`, 'turn'); }
+      else { g.loc = -1; note(g, x, `${P(r)}: ${why}. 광장으로 돌아갑니다`, 'bump'); }
+    }
+    rm.queue.forEach((gi, j) => note(G[gi], x, `${P(r)} 대기 ${j + 1}번째`, 'queue'));
+  }
+  function removeGroup(g, x) {
+    if (g.loc < 0) return;
+    const r = g.loc, rm = R[r];
+    g.loc = -1;
+    if (rm.front && rm.front.g === g.i) { rm.front = null; promote(r, x); }
+    else { rm.queue = rm.queue.filter(i => i !== g.i); rm.queue.forEach((gi, j) => note(G[gi], x, `${P(r)} 대기 ${j + 1}번째`, 'queue')); }
+  }
+  function capture(r, g, x) {
+    const rm = R[r], prev = rm.owner;
+    if (prev >= 0 && prev !== g.team) {
+      S.cool[prev + '-' + r] = x + S.cfg.coolSec * 1000;
+      if (!rm.lost.includes(prev)) rm.lost.push(prev);
+    }
+    rm.owner = g.team; rm.by = g.i; rm.shield = x + S.cfg.shieldSec * 1000; rm.capAt = x;
+    g.caps++; S.succ[g.team]++;
+    note(g, x, `성공! ${P(r)}을 점령했습니다`, 'win');
+    const who = JR.groupName(setup, g.i);
+    feed(x, prev >= 0 && prev !== g.team ? `${who}, ${JR.TEAMS[prev].name} 팀에게서 ${P(r)}을 빼앗았습니다!` : `${who}, ${P(r)} 점령!`, 'cap', { r, team: g.team, prev });
+  }
+  function endRound(x) {
+    R.forEach(rm => { rm.front = null; rm.queue = []; });
+    G.forEach(g => { if (g.loc >= 0) note(g, x, '타임 종료 · 진행 중이던 도전은 인정되지 않습니다', 'end'); g.loc = -1; });
+    const cnt = Array(T).fill(0);
+    R.forEach(rm => { if (rm.owner >= 0) cnt[rm.owner]++; });
+    cnt.forEach((c, i) => { S.scores[i] += c; });
+    S.history.push({ round: S.round, cnt, succ: S.succ.slice(), endAt: x });
+    S.phase = S.round >= S.cfg.rounds ? 'final' : 'ended';
+    S.endAt = x;
+    feed(x, `${S.round}타임 종료`, 'round');
+  }
+  // 시간이 흐르며 저절로 일어나는 일: 타임 종료, 입장 후 시작 없음 → 자동 취소
+  function advance(x) {
+    for (;;) {
+      if (S.phase !== 'running') return;
+      let best = S.roundStart + S.cfg.roundSec * 1000, br = -1;
+      for (let r = 0; r < 9; r++) {
+        const f = R[r].front;
+        if (f && !f.started) { const d = f.since + S.cfg.enterSec * 1000; if (d < best) { best = d; br = r; } }
+      }
+      if (best > x) return;
+      if (br < 0) endRound(best);
+      else {
+        const rm = R[br], g = G[rm.front.g];
+        rm.front = null; g.loc = -1;
+        note(g, best, `${P(br)}: 시간 안에 시작하지 않아 입장이 취소되었습니다`, 'bump');
+        promote(br, best);
+      }
+    }
+  }
+
+  function apply(e, x) {
+    const gi = e.groupId, r = e.roomId;
+    const g = gi != null ? G[gi] : null, rm = r != null && r >= 0 ? R[r] : null;
+    if ((gi != null && !g) || (r != null && r >= 0 && !rm)) return '잘못된 조 또는 방';
+    switch (e.type) {
+      case 'CONFIG':
+        for (const [k] of JR.CFG_INFO) if (e.cfg && Number.isFinite(+e.cfg[k]) && +e.cfg[k] >= 0) S.cfg[k] = +e.cfg[k];
+        return null;
+      case 'ROUND_START':
+        if (S.phase === 'running') return '이미 타임이 진행 중입니다';
+        if (S.round >= S.cfg.rounds) return '모든 타임이 끝났습니다';
+        S.round++; S.phase = 'running'; S.roundStart = x; S.succ = Array(T).fill(0); S.cool = {};
+        R.forEach(m => { m.owner = -1; m.by = -1; m.shield = 0; m.capAt = 0; m.front = null; m.queue = []; m.lost = []; });
+        G.forEach(g2 => { g2.loc = -1; g2.notice = null; });
+        feed(x, `${S.round}타임 시작!`, 'round');
+        return null;
+      case 'ROUND_END':
+        if (S.phase !== 'running') return '진행 중인 타임이 없습니다';
+        endRound(x);
+        return null;
+    }
+    if (S.phase !== 'running') return S.phase === 'idle' ? '아직 타임이 시작되지 않았습니다' : '타임이 끝났습니다. 다음 타임을 기다려 주세요';
+    switch (e.type) {
+      case 'ENTER': {
+        if (!g || !rm) return '잘못된 조 또는 방';
+        if (e.by === 'group' && !JR.codeOk(setup.secret, r, e.code, x)) return 'QR을 다시 찍어 주세요';
+        if (g.loc >= 0) return g.loc === r ? '이미 이 방에 입장해 있습니다' : '이미 다른 방에 입장해 있습니다';
+        const why = blockReason(g, r, x);
+        if (why) return why;
+        if (rm.front && rm.queue.length >= S.cfg.queueMax) return '대기열이 가득 찼습니다';
+        g.loc = r;
+        if (!rm.front) { rm.front = { g: g.i, since: x, started: false }; note(g, x, `${P(r)} 입장 · 담당자가 시작을 누르면 도전합니다`, 'turn'); }
+        else { rm.queue.push(g.i); note(g, x, `${P(r)} 대기 ${rm.queue.length}번째`, 'queue'); }
+        return null;
+      }
+      case 'CANCEL': {
+        if (!g || !rm) return '잘못된 조 또는 방';
+        if (g.loc !== r) return '이 방에 입장해 있지 않습니다';
+        if (rm.front && rm.front.g === g.i && rm.front.started) return '이미 도전이 시작되었습니다';
+        removeGroup(g, x);
+        note(g, x, `${P(r)} 입장을 취소했습니다`, 'info');
+        return null;
+      }
+      case 'START': {
+        if (!rm) return '잘못된 방';
+        if (!rm.front) return '입장한 조가 없습니다';
+        if (rm.front.started) return '이미 도전 중입니다';
+        if (gi != null && rm.front.g !== gi) return '화면이 바뀌었습니다. 다시 확인해 주세요';
+        rm.front.started = true; rm.front.startedAt = x;
+        note(G[rm.front.g], x, `${P(r)} 도전 시작!`, 'play');
+        return null;
+      }
+      case 'SUCCESS': case 'FAIL': {
+        if (!rm) return '잘못된 방';
+        if (!rm.front || !rm.front.started) return '진행 중인 도전이 없습니다';
+        if (gi != null && rm.front.g !== gi) return '화면이 바뀌었습니다. 다시 확인해 주세요';
+        const pg = G[rm.front.g];
+        pg.tries++; rm.front = null; pg.loc = -1;
+        if (e.type === 'SUCCESS') capture(r, pg, x);
+        else note(pg, x, `${P(r)} 도전 실패. 다른 땅에 도전해 보세요`, 'fail');
+        promote(r, x);
+        return null;
+      }
+      case 'VOID': {
+        if (!rm) return '잘못된 방';
+        if (!rm.front) return '입장한 조가 없습니다';
+        const pg = G[rm.front.g];
+        rm.front = null; pg.loc = -1;
+        note(pg, x, `${P(r)} 도전이 무효 처리되었습니다`, 'bump');
+        promote(r, x);
+        return null;
+      }
+      case 'MOVE': {
+        if (!g) return '잘못된 조';
+        removeGroup(g, x);
+        if (!rm) { note(g, x, '본부가 광장으로 옮겼습니다', 'info'); return null; }
+        g.loc = r;
+        if (!rm.front) rm.front = { g: g.i, since: x, started: false };
+        else rm.queue.push(g.i);
+        note(g, x, `본부가 ${P(r)}(으)로 옮겼습니다`, 'info');
+        return null;
+      }
+    }
+    return '알 수 없는 기록';
+  }
+
+  for (const e of sorted) {
+    if (e.type === 'UNDO') { S.res[e.id] = undone.has(e.id) ? { ok: false, reason: '되돌림' } : { ok: true }; continue; }
+    if (undone.has(e.id)) { S.res[e.id] = { ok: false, reason: '되돌림' }; continue; }
+    const x = evTime(e);
+    advance(x);
+    const why = apply(e, x);
+    S.res[e.id] = why ? { ok: false, reason: why } : { ok: true };
+  }
+  advance(now);
+
+  S.check = (gi, r, x) => blockReason(G[gi], r, x);
+  S.roundEndAt = S.roundStart + S.cfg.roundSec * 1000;
+  return S;
+};
+
+// ---------- 표시용 ----------
+JR.describe = function (e, setup, byId) {
+  const G = e.groupId != null && e.groupId >= 0 ? JR.groupName(setup, e.groupId) : '';
+  const L = e.roomId != null && e.roomId >= 0 ? JR.landName(setup, e.roomId) : '';
+  const who = { group: '조 앱', staff: '담당자', admin: '본부', bot: '자동' }[e.by] || e.by || '';
+  switch (e.type) {
+    case 'ENTER': return `${G} → ${L} 입장 (${who})`;
+    case 'CANCEL': return `${G} ${L} 입장 취소 (${who})`;
+    case 'START': return `${L} · ${G} 도전 시작`;
+    case 'SUCCESS': return `${L} · ${G} 성공${e.eff != null && e.by === 'admin' ? ' (정정)' : ''}`;
+    case 'FAIL': return `${L} · ${G} 실패${e.eff != null && e.by === 'admin' ? ' (정정)' : ''}`;
+    case 'VOID': return `${L} 도전 무효 (본부)`;
+    case 'MOVE': return `${G} 위치 강제 수정 → ${e.roomId >= 0 ? L : '광장'}`;
+    case 'UNDO': { const t = byId && byId[e.target]; return '되돌리기: ' + (t ? JR.describe(t, setup, byId) : '?'); }
+    case 'ROUND_START': return '타임 시작';
+    case 'ROUND_END': return '타임 종료 (본부)';
+    case 'CONFIG': return '설정 변경: ' + Object.entries(e.cfg || {}).map(([k, v]) => ((JR.CFG_INFO.find(c => c[0] === k) || [])[1] || k) + ' ' + v).join(', ');
+  }
+  return e.type;
+};
+
+JR.legendHTML = setup => JR.TEAMS.slice(0, setup.teams).map((t, i) => {
+  const gs = [...Array(setup.groupsPerTeam)].map((_, j) => i * setup.groupsPerTeam + j + 1).join('·');
+  return `<span class="lg"><svg width="40" height="26" aria-hidden="true"><rect width="40" height="26" rx="5" fill="${t.color}"/><rect width="40" height="26" rx="5" fill="url(#p${i})" opacity=".3"/></svg><b>${t.sym} ${t.name}</b><span class="sub">${gs}조</span></span>`;
+}).join('');
+
+JR.settlementHTML = function (setup, st) {
+  const h = st.history[st.history.length - 1];
+  if (!h) return '';
+  const last = st.phase === 'final', show = last ? st.scores : h.cnt, max = Math.max(1, ...show), T = setup.teams;
+  const bar = (c, i, unit) => `<div class="bar"><span>${JR.teamLabel(i)}</span><i style="width:${c / max * 100}%;background:${JR.TEAMS[i].color}"></i><span>${c}${unit}</span></div>`;
+  let s = `<h2>${last ? '최종 결과' : h.round + '타임 종료'}</h2>` + show.map((c, i) => bar(c, i, last ? '점' : '땅')).join('');
+  if (last) {
+    s += `<table class="rt"><tr><th></th>${st.history.map(x => `<th>${x.round}타임</th>`).join('')}<th>합계</th></tr>` +
+      [...Array(T)].map((_, i) => `<tr><td>${JR.teamLabel(i)}</td>${st.history.map(x => `<td>${x.cnt[i]}</td>`).join('')}<td><b>${st.scores[i]}</b></td></tr>`).join('') + '</table>';
+    const top = Math.max(...st.scores), tied = st.scores.map((c, i) => c === top ? i : -1).filter(i => i >= 0);
+    if (tied.length > 1) {
+      const succ = i => st.history.reduce((a, x) => a + x.succ[i], 0);
+      s += `<p><b>동점</b>: ${tied.map(i => JR.TEAMS[i].name).join(', ')} · 참고로 성공 횟수 합계는 ${tied.map(i => JR.TEAMS[i].name + ' ' + succ(i) + '번').join(', ')}입니다.</p>`;
+    }
+    const best = key => { const m = Math.max(...st.groups.map(g => g[key])); return m > 0 ? st.groups.filter(g => g[key] === m).map(g => JR.groupName(setup, g.i)).join(', ') + ` (${m}번)` : '없음'; };
+    s += `<p>최다 점령 조: <b>${best('caps')}</b><br>최다 도전 조: <b>${best('tries')}</b></p>`;
+  } else {
+    s += `<p>지금까지 합계: ${st.scores.map((c, i) => JR.TEAMS[i].name + ' ' + c).join(' · ')}<br>다음 타임은 지도를 비우고 새로 시작합니다.</p>`;
+  }
+  return s;
+};
+
+JR.qrSVG = function (text) {
+  if (!window.qrcode) return '<div class="sub">QR 라이브러리를 불러오지 못했습니다. 숫자 코드를 쓰세요.</div>';
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), m = 3;
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + m} ${y + m}h1v1h-1z`;
+  return `<svg class="qr" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" role="img" aria-label="QR 코드"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+};
+})();

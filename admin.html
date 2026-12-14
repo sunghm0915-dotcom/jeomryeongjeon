@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>점령전 · 관리자</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=5">
+<style>
+.wrap{max-width:1280px;margin:0 auto;padding:16px 18px 60px;display:grid;gap:16px}
+.top{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+.top h1{font-size:34px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px}
+#tm{font:400 44px/1 "Do Hyeon";color:var(--gold)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.form label{display:grid;gap:4px;font-size:13px;color:var(--sub)}
+.ppl{display:grid;grid-template-columns:2.2em minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center}
+.ppl textarea{grid-column:2/4;min-height:52px;font-size:14px}
+.log{max-height:460px;overflow:auto}
+.log td{font-size:13px}
+.mode{font-size:13px}
+code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-break:break-all}
+.links td{font-size:13px}
+</style>
+</head>
+<body>
+<div class="center" id="gate">
+  <div class="card stack">
+    <h2>관리자</h2>
+    <p class="sub" id="gMsg">관리자 비밀번호를 입력하세요.</p>
+    <input id="pin" type="password" autocomplete="off" aria-label="관리자 비밀번호">
+    <button class="gold" id="pinGo">들어가기</button>
+  </div>
+</div>
+<div class="wrap" id="app" hidden>
+  <header class="top">
+    <h1>점령전 관리자</h1>
+    <select id="evSel" aria-label="행사 선택"></select>
+    <button id="evCur" class="sm">현재 행사로 지정</button>
+    <span class="pill mode" id="mode"></span>
+    <span class="conn" id="conn"></span>
+    <span class="grow"></span>
+    <a href="#" id="lnMap" target="_blank">메인 지도 열기</a>
+    <a href="#" id="lnPrint" target="_blank">인쇄물</a>
+  </header>
+
+  <section class="card" id="nosetup" hidden>
+    <h3>이 행사의 설정이 아직 없습니다</h3>
+    <p class="sub">팀 수와 조 수를 고르고 만드세요. 인물 이름과 방 이름은 만든 뒤에 바꿀 수 있습니다.</p>
+    <div class="row"><label>팀 수 <select id="nsT"><option>2</option><option>3</option><option selected>4</option></select></label>
+      <label>팀마다 조 수 <select id="nsG"><option>1</option><option>2</option><option selected>3</option><option>4</option></select></label>
+      <button class="gold" id="nsGo">설정 만들기</button></div>
+  </section>
+
+  <div id="main" hidden class="stack">
+  <section class="card">
+    <div class="row" style="gap:18px">
+      <div><div class="sub" id="rnd"></div><div id="tm">--:--</div></div>
+      <span class="pill" id="phase"></span>
+      <span class="grow"></span>
+      <button class="gold" id="bStart"></button>
+      <button class="bad" id="bEnd">타임 종료</button>
+    </div>
+    <p class="sub" id="hint" style="margin:8px 0 0"></p>
+  </section>
+
+  <div class="grid2">
+    <section class="card"><h3>땅 9개</h3><div id="rooms"></div></section>
+    <section class="card"><h3>조</h3><div id="groups"></div>
+      <h3 style="margin-top:14px">조 위치 강제 수정</h3>
+      <div class="row"><select id="mvG" aria-label="조"></select><span>→</span><select id="mvR" aria-label="옮길 곳"></select><button id="mvGo">옮기기</button></div>
+      <p class="sub">방으로 옮기면 입장 조건을 따지지 않고 그 방 줄에 세웁니다. 도전 중이던 조를 옮기면 그 도전은 사라집니다.</p>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card"><h3>점수 (본부만 보기)</h3><div id="scores"></div></section>
+    <section class="card"><h3>설정값</h3>
+      <div class="form" id="cfgForm"></div>
+      <div class="row" style="margin-top:10px"><button class="gold" id="cfgGo">설정값 적용</button><span class="sub">적용한 순간부터 반영됩니다. 이미 켜진 보호막과 재도전 제한은 그대로입니다.</span></div>
+    </section>
+  </div>
+
+  <section class="card"><h3>기록</h3>
+    <p class="sub">되돌리기는 기록을 지우지 않고 '취소' 기록을 덧붙입니다. 결과 바꾸기는 성공↔실패를 원래 시각으로 고칩니다.</p>
+    <div class="log"><table id="log"></table></div>
+  </section>
+
+  <section class="card"><h3>행사 설정 · 인물과 방</h3>
+    <p class="sub">인물 이름, 방 이름, 인물 소개(조 앱의 인물 카드)를 고칩니다. 팀·조 수는 첫 타임 전에만 바꾸세요.</p>
+    <div class="row" style="margin-bottom:10px"><label>팀 수 <select id="sT"><option>2</option><option>3</option><option>4</option></select></label>
+      <label>팀마다 조 수 <select id="sG"><option>1</option><option>2</option><option>3</option><option>4</option></select></label></div>
+    <div class="ppl" id="ppl"></div>
+    <div class="row" style="margin-top:10px"><button class="gold" id="setupGo">행사 설정 저장</button><button id="setupReset">되돌리기 (저장 전 값)</button></div>
+  </section>
+
+  <section class="card"><h3>링크 · PIN</h3>
+    <p class="sub">방 담당자 링크는 담당자 폰에서 열고 PIN을 넣습니다. 조 링크는 조 카드 QR에 들어갑니다. <a href="#" id="lnPrint2" target="_blank">인쇄물 열기</a></p>
+    <div class="grid2"><table class="links" id="roomLinks"></table><table class="links" id="groupLinks"></table></div>
+    <div class="row" style="margin-top:10px"><button id="newTokens">링크·PIN 모두 새로 만들기</button><span class="sub">유출됐을 때만 쓰세요. 이전 링크와 조 카드는 더 이상 쓸 수 없습니다.</span></div>
+  </section>
+
+  <section class="card"><h3>테스트</h3>
+    <div class="row"><button id="bot">가짜 조 자동 진행 켜기</button><span class="sub" id="botMsg">'테스트' 행사에서만 켤 수 있습니다. 이 관리자 탭이 열려 있는 동안 12조가 알아서 입장·도전합니다.</span></div>
+    <div class="row" style="margin-top:10px"><button class="bad" id="wipe">이 행사 기록 모두 지우기</button><span class="sub">리허설 뒤 실제 행사 전에 씁니다. 행사 이름을 입력해야 지워집니다.</span></div>
+  </section>
+  </div>
+</div>
+
+<script src="js/config.js?v=5"></script>
+<script src="js/core.js?v=5"></script>
+<script src="js/store.js?v=5"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id), C = window.JR_CONFIG, S = JR.Store, esc = JR.esc;
+  const eid = await S.resolveEvent();
+  // 로그인
+  const AK = 'jr:admin';
+  const enter = () => { $('gate').hidden = true; $('app').hidden = false; };
+  if (sessionStorage.getItem(AK) === C.adminPin) enter();
+  $('pinGo').onclick = () => { if ($('pin').value === C.adminPin) { sessionStorage.setItem(AK, C.adminPin); enter(); } else $('gMsg').innerHTML = '<span class="err">비밀번호가 맞지 않습니다.</span>'; };
+  $('pin').onkeydown = e => { if (e.key === 'Enter') $('pinGo').onclick(); };
+
+  // 행사 선택
+  const evs = [...C.events]; if (!evs.find(e => e.id === eid)) evs.push({ id: eid, name: eid });
+  $('evSel').innerHTML = evs.map(e => `<option value="${esc(e.id)}" ${e.id === eid ? 'selected' : ''}>${esc(e.name)} · ${esc(e.id)}</option>`).join('');
+  $('evSel').onchange = e => { location.search = '?e=' + encodeURIComponent(e.target.value); };
+  $('evCur').onclick = async () => { await S.setCurrent(eid); alert(`이제 주소에 행사를 적지 않은 화면은 '${JR.eventName(eid)}'을(를) 엽니다.`); };
+  $('mode').textContent = S.mode === 'firebase' ? 'Firebase 연결' : '로컬 테스트 모드 (이 브라우저 안에서만)';
+  const base = JR.baseURL();
+  $('lnMap').href = `map.html?e=${encodeURIComponent(eid)}`;
+  $('lnPrint').href = $('lnPrint2').href = `print.html?e=${encodeURIComponent(eid)}`;
+
+  let setup = null, events = [], st = null, armed = null;
+  const recalc = () => { if (setup) st = JR.compute(setup, events, S.now()); };
+  S.open(eid, {
+    onSetup: s => { const first = !setup; setup = s; $('nosetup').hidden = !!s; $('main').hidden = !s; recalc(); if (s) { fillSetupForm(first); fillMoveForm(); fillLinks(); } render(); },
+    onEvents: e => { events = e; recalc(); render(); },
+    onStatus: on => $('conn').classList.toggle('on', on),
+  });
+  $('nsGo').onclick = () => S.saveSetup(JR.makeSetup(+$('nsT').value, +$('nsG').value));
+
+  const push = (type, extra) => { S.push({ type, by: 'admin', ...extra }); recalc(); render(); };
+  function armOk(k, btn) {
+    if (armed && armed.k === k && Date.now() < armed.until) { armed = null; return true; }
+    armed = { k, until: Date.now() + 3000 }; render(); setTimeout(render, 3100); return false;
+  }
+  const isA = k => armed && armed.k === k && Date.now() < armed.until;
+
+  // 타임 시작 · 종료
+  $('bStart').onclick = () => { if (armOk('start')) push('ROUND_START'); };
+  $('bEnd').onclick = () => { if (armOk('end')) push('ROUND_END'); };
+
+  // 설정값
+  const cfgForm = () => { $('cfgForm').innerHTML = JR.CFG_INFO.map(([k, l, u]) => `<label>${l} (${u})<input type="number" min="0" id="cf_${k}" value="${st ? st.cfg[k] : JR.DEF_CFG[k]}"></label>`).join(''); };
+  $('cfgGo').onclick = () => {
+    const cfg = {}; for (const [k] of JR.CFG_INFO) { const v = +$('cf_' + k).value; if (Number.isFinite(v) && v !== st.cfg[k]) cfg[k] = v; }
+    if (!Object.keys(cfg).length) return alert('바뀐 값이 없습니다.');
+    push('CONFIG', { cfg });
+  };
+
+  // 행사 설정 폼
+  function fillSetupForm(force) {
+    if (!force && document.activeElement && $('ppl').contains(document.activeElement)) return;
+    $('sT').value = setup.teams; $('sG').value = setup.groupsPerTeam;
+    $('ppl').innerHTML = setup.people.map((p, r) => `<b>${r + 1}</b><input id="pp${r}" value="${esc(p)}" aria-label="${r + 1}번 인물"><input id="rm${r}" value="${esc(setup.rooms[r])}" aria-label="${r + 1}번 방 이름"><textarea id="bi${r}" aria-label="${r + 1}번 인물 소개">${esc(JR.bio(setup, r))}</textarea>`).join('');
+  }
+  $('setupReset').onclick = () => fillSetupForm(true);
+  $('setupGo').onclick = async () => {
+    const T = +$('sT').value, GP = +$('sG').value;
+    if ((T !== setup.teams || GP !== setup.groupsPerTeam) && st.round > 0 && !confirm('이미 타임을 진행한 행사입니다. 팀·조 수를 바꾸면 기록 계산이 어긋납니다. 그래도 바꿀까요?')) return;
+    const people = [], rooms = [], bios = [];
+    for (let r = 0; r < 9; r++) {
+      people.push($('pp' + r).value.trim() || setup.people[r]);
+      rooms.push($('rm' + r).value.trim());
+      let b = $('bi' + r).value.trim();
+      if (people[r] !== setup.people[r] && (b === JR.bio(setup, r) || !b)) b = JR.BIOS[people[r]] || '';
+      bios.push(b);
+    }
+    await S.saveSetup(JR.makeSetup(T, GP, { ...setup, people, rooms, bios }));
+    fillSetupForm(true);
+    alert('저장했습니다.');
+  };
+  $('newTokens').onclick = async () => {
+    if (prompt(`정말 새로 만들려면 행사 이름 '${eid}'을(를) 입력하세요`) !== eid) return;
+    await S.saveSetup(JR.makeSetup(setup.teams, setup.groupsPerTeam, { people: setup.people, rooms: setup.rooms, bios: setup.bios }));
+  };
+
+  function fillMoveForm() {
+    $('mvG').innerHTML = [...Array(JR.nGroups(setup))].map((_, g) => `<option value="${g}">${esc(JR.groupName(setup, g))}</option>`).join('');
+    $('mvR').innerHTML = '<option value="-1">광장</option>' + setup.people.map((p, r) => `<option value="${r}">${esc(JR.landName(setup, r))}</option>`).join('');
+  }
+  $('mvGo').onclick = () => { const g = +$('mvG').value, r = +$('mvR').value; push('MOVE', { groupId: g, teamId: JR.teamOf(setup, g), roomId: r }); };
+
+  function fillLinks() {
+    const e = encodeURIComponent(eid);
+    $('roomLinks').innerHTML = '<tr><th>방</th><th>PIN</th><th>담당자 링크</th></tr>' + setup.people.map((p, r) => `<tr><td>${esc(JR.landName(setup, r))}</td><td><b>${setup.pins[r]}</b></td><td><a href="${base}room.html?e=${e}&r=${r}&k=${setup.roomTokens[r]}" target="_blank">열기</a> <button class="sm" data-copy="${base}room.html?e=${e}&r=${r}&k=${setup.roomTokens[r]}">복사</button></td></tr>`).join('');
+    $('groupLinks').innerHTML = '<tr><th>조</th><th>조 코드</th><th>조 앱 링크</th></tr>' + setup.groupTokens.map((t, g) => `<tr><td>${esc(JR.groupName(setup, g))}</td><td><code>${t}</code></td><td><a href="${base}team.html?e=${e}&t=${t}" target="_blank">열기</a> <button class="sm" data-copy="${base}team.html?e=${e}&t=${t}">복사</button></td></tr>`).join('');
+  }
+  document.body.addEventListener('click', async e => {
+    const c = e.target.closest('[data-copy]');
+    if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); c.textContent = '복사됨'; } catch (x) { prompt('복사해 주세요', c.dataset.copy); } return; }
+    const b = e.target.closest('[data-act]'); if (!b || !st) return;
+    const a = b.dataset.act, id = b.dataset.id, r = b.dataset.r != null ? +b.dataset.r : null;
+    if (a === 'void' && armOk('v' + r)) push('VOID', { roomId: r });
+    if (a === 'undo' && armOk('u' + id)) push('UNDO', { target: id });
+    if (a === 'flip' && armOk('f' + id)) {
+      const t = events.find(x => x.id === id);
+      S.push({ type: 'UNDO', target: id, by: 'admin' });
+      push(t.type === 'SUCCESS' ? 'FAIL' : 'SUCCESS', { roomId: t.roomId, groupId: t.groupId, teamId: t.teamId, eff: JR.evTime(t) });
+    }
+  });
+
+  // 가짜 조 자동 진행 (테스트 행사 전용)
+  let bot = false;
+  if (eid !== 'test') $('bot').disabled = true;
+  $('bot').onclick = () => { bot = !bot; $('bot').textContent = bot ? '가짜 조 자동 진행 끄기' : '가짜 조 자동 진행 켜기'; $('bot').classList.toggle('gold', bot); };
+  setInterval(() => {
+    if (!bot || !st || st.phase !== 'running') return;
+    const now = S.now();
+    for (const g of st.groups) {
+      if (g.loc >= 0 || Math.random() > 0.12) continue;
+      const c = st.rooms.map((rs, r) => r).filter(r => !st.check(g.i, r, now) && !(st.rooms[r].front && st.rooms[r].queue.length >= st.cfg.queueMax));
+      if (!c.length) continue;
+      const free = c.filter(r => !st.rooms[r].front), pool = free.length && Math.random() < .8 ? free : c;
+      S.push({ type: 'ENTER', roomId: pool[Math.floor(Math.random() * pool.length)], groupId: g.i, teamId: g.team, by: 'bot' }); recalc();
+    }
+    st.rooms.forEach((rs, r) => {
+      if (!rs.front) return;
+      if (!rs.front.started && now - rs.front.since > 3000 && Math.random() < .3) S.push({ type: 'START', roomId: r, groupId: rs.front.g, by: 'bot' });
+      else if (rs.front.started && now - rs.front.startedAt > 12000 && Math.random() < .15) S.push({ type: Math.random() < .6 ? 'SUCCESS' : 'FAIL', roomId: r, groupId: rs.front.g, teamId: JR.teamOf(setup, rs.front.g), by: 'bot' });
+    });
+    recalc(); render();
+  }, 1000);
+
+  $('wipe').onclick = async () => {
+    if (prompt(`이 행사의 기록을 모두 지웁니다. 되돌릴 수 없습니다.\n지우려면 행사 이름 '${eid}'을(를) 입력하세요`) !== eid) return;
+    await S.wipe();
+  };
+
+  let cfgKey = '';
+  function render() {
+    if (!st) return;
+    const now = S.now(), run = st.phase === 'running';
+    $('rnd').textContent = `${Math.max(1, st.round)}타임 / ${st.cfg.rounds}`;
+    $('phase').textContent = { idle: '시작 전', running: '진행 중', ended: '정산 중', final: '모든 타임 종료' }[st.phase];
+    $('bStart').hidden = run || st.phase === 'final';
+    $('bStart').textContent = isA('start') ? '한 번 더 누르면 시작' : `${st.round + 1}타임 시작`;
+    $('bStart').classList.toggle('armed', isA('start'));
+    $('bEnd').hidden = !run;
+    $('bEnd').textContent = isA('end') ? '한 번 더 누르면 종료' : '타임 종료';
+    $('bEnd').classList.toggle('armed', isA('end'));
+    $('hint').textContent = run ? '시간이 다 되면 자동으로 끝납니다. 종료 순간 진행 중이던 도전은 무효입니다.' : st.phase === 'final' ? '최종 결과가 메인 지도에 떠 있습니다.' : '시작 전에 "종료 신호 전에 판정 난 것만 인정"을 공지하세요.';
+    const ck = JSON.stringify(st.cfg); if (ck !== cfgKey && !$('cfgForm').contains(document.activeElement)) { cfgKey = ck; cfgForm(); }
+    // 땅
+    JR.setHTML($('rooms'), '<table><tr><th>땅</th><th>주인</th><th>보호</th><th>지금</th><th>대기</th><th></th></tr>' + st.rooms.map((rs, r) => {
+      const f = rs.front;
+      return `<tr><td><b>${esc(setup.people[r])}</b> <span class="sub">${esc(setup.rooms[r])}</span></td>
+<td>${rs.owner >= 0 ? `<span class="sw" style="background:${JR.TEAMS[rs.owner].color}"></span> ${rs.by + 1}조` : '-'}</td>
+<td>${run && rs.shield > now ? `<span data-cd="${rs.shield}"></span>` : ''}</td>
+<td>${f ? `${f.g + 1}조 ${f.started ? '도전 중 <span data-el="' + f.startedAt + '"></span>' : '시작 대기'}` : ''}</td>
+<td>${rs.queue.map(g => g + 1 + '조').join(', ')}</td>
+<td>${f ? `<button class="sm ${isA('v' + r) ? 'armed bad' : ''}" data-act="void" data-r="${r}">${isA('v' + r) ? '한 번 더' : '무효'}</button>` : ''}</td></tr>`;
+    }).join('') + '</table>');
+    // 조
+    JR.setHTML($('groups'), '<table><tr><th>조</th><th>위치</th><th>점령</th><th>도전</th></tr>' + st.groups.map(g => {
+      const w = g.loc < 0 ? '광장' : JR.landName(setup, g.loc) + (st.rooms[g.loc].front && st.rooms[g.loc].front.g === g.i ? (st.rooms[g.loc].front.started ? ' · 도전 중' : ' · 시작 대기') : ' · 대기');
+      return `<tr><td>${esc(JR.groupName(setup, g.i))}</td><td>${esc(w)}</td><td>${g.caps}</td><td>${g.tries}</td></tr>`;
+    }).join('') + '</table>');
+    // 점수
+    const cur = st.rooms.reduce((a, rs) => { if (rs.owner >= 0) a[rs.owner]++; return a; }, Array(setup.teams).fill(0));
+    JR.setHTML($('scores'), `<table><tr><th>팀</th>${st.history.map(h => `<th>${h.round}타임</th>`).join('')}${run ? `<th>지금 땅 (${st.round}타임)</th>` : ''}<th>합계</th><th>이번 타임 성공</th></tr>` +
+      [...Array(setup.teams)].map((_, i) => `<tr><td>${JR.teamLabel(i)}</td>${st.history.map(h => `<td>${h.cnt[i]}</td>`).join('')}${run ? `<td>${cur[i]}</td>` : ''}<td><b>${st.scores[i]}</b></td><td>${st.succ[i]}</td></tr>`).join('') + '</table>');
+    // 기록
+    const byId = Object.fromEntries(st.sorted.map(e => [e.id, e]));
+    const undoOf = {}; st.sorted.forEach(e => { if (e.type === 'UNDO' && !st.undone.has(e.id)) undoOf[e.target] = e.id; });
+    JR.setHTML($('log'), st.sorted.slice(-80).reverse().map(e => {
+      const res = st.res[e.id] || { ok: true }, und = st.undone.has(e.id);
+      let btn = '';
+      if (und && undoOf[e.id]) btn = `<button class="sm ${isA('u' + undoOf[e.id]) ? 'armed' : ''}" data-act="undo" data-id="${undoOf[e.id]}">${isA('u' + undoOf[e.id]) ? '한 번 더' : '다시 살리기'}</button>`;
+      else if (!und && res.ok && e.type !== 'UNDO') {
+        btn = `<button class="sm ${isA('u' + e.id) ? 'armed' : ''}" data-act="undo" data-id="${e.id}">${isA('u' + e.id) ? '한 번 더' : '되돌리기'}</button>`;
+        if (e.type === 'SUCCESS' || e.type === 'FAIL') btn += ` <button class="sm ${isA('f' + e.id) ? 'armed' : ''}" data-act="flip" data-id="${e.id}">${isA('f' + e.id) ? '한 번 더' : (e.type === 'SUCCESS' ? '실패로 바꾸기' : '성공으로 바꾸기')}</button>`;
+      }
+      return `<tr class="${und ? 'strike' : ''}"><td>${JR.clock(JR.evTime(e))}</td><td>${esc(JR.describe(e, setup, byId))}</td><td>${res.ok ? '' : `<span class="err">${esc(res.reason)}</span>`}</td><td>${btn}</td></tr>`;
+    }).join('') || '<tr><td class="sub">아직 기록이 없습니다.</td></tr>');
+  }
+  setInterval(() => { recalc(); render(); }, 500);
+  (function tick() { if (st && !$('app').hidden) { $('tm').textContent = st.phase === 'running' ? JR.fmtMs(st.roundEndAt - S.now()) : '--:--'; JR.tickTimers($('main'), S.now()); } requestAnimationFrame(tick); })();
+})();
+</script>
+</body>
+</html>

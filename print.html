@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>점령전 · 인쇄물</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=5">
+<style>
+body{background:#fff;color:#16130e}
+.bar0{padding:14px 18px;background:#0b1420;color:#ece6d8;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h2.sec{font-size:30px;margin:22px 18px 8px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 18px}
+.gc{border:3px solid;border-radius:14px;padding:12px;display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center;break-inside:avoid}
+.gc .qr{width:110px}
+.gc h3{font-size:34px;line-height:1}
+.gc p{margin:4px 0 0;font-size:12px;color:#5b5446}
+.staff{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:0 18px}
+.sc{border:2px solid #16130e;border-radius:12px;padding:12px;break-inside:avoid;display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center}
+.sc .qr{width:110px}
+.sc h3{font-size:26px}
+.pin{font:400 28px "Do Hyeon"}
+.sheet{break-before:page;padding:18px}
+.sheet h3{font-size:28px}
+.sheet table{font-size:14px;color:#16130e}
+.sheet td,.sheet th{border:1px solid #888;height:30px;color:#16130e}
+@media print{.bar0{display:none}.cards,.staff{grid-template-columns:repeat(3,1fr)}h2.sec{break-before:page}h2.sec:first-of-type{break-before:auto}}
+</style>
+</head>
+<body>
+<div class="bar0"><b>인쇄물</b><span class="sub" id="ev"></span><button class="gold" onclick="print()">인쇄</button><span class="sub">조 카드 · 담당자 카드 · 방별 종이 기록표(백업)</span></div>
+<h2 class="sec">조 카드 (조 폰으로 한 번 찍으면 로그인)</h2>
+<div class="cards" id="cards"></div>
+<h2 class="sec">방 담당자 카드 (담당자 폰으로 찍고 PIN 입력) · 학생에게 보이지 않게</h2>
+<div class="staff" id="staff"></div>
+<div id="sheets"></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="js/config.js?v=5"></script>
+<script src="js/core.js?v=5"></script>
+<script src="js/store.js?v=5"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id), esc = JR.esc, S = JR.Store;
+  const eid = await S.resolveEvent(), e = encodeURIComponent(eid), base = JR.baseURL();
+  $('ev').textContent = JR.eventName(eid);
+  S.open(eid, { onSetup: setup => {
+    if (!setup) { $('cards').textContent = '이 행사의 설정이 없습니다.'; return; }
+    $('cards').innerHTML = setup.groupTokens.map((t, g) => {
+      const tm = JR.TEAMS[JR.teamOf(setup, g)];
+      return `<div class="gc" style="border-color:${tm.color}">${JR.qrSVG(`${base}team.html?e=${e}&t=${t}`)}<div><h3 style="color:${tm.color}">${tm.sym} ${g + 1}조</h3><b>${tm.name} 팀</b><p>휴대폰 카메라로 찍으세요<br>조 코드: ${t}</p></div></div>`;
+    }).join('');
+    $('staff').innerHTML = setup.people.map((p, r) => `<div class="sc">${JR.qrSVG(`${base}room.html?e=${e}&r=${r}&k=${setup.roomTokens[r]}`)}<div><h3>${esc(p)}의 땅</h3><div>${esc(setup.rooms[r])}</div><div class="pin">PIN ${setup.pins[r]}</div></div></div>`).join('');
+    $('sheets').innerHTML = setup.people.map((p, r) => `<div class="sheet"><h3>${esc(p)}의 땅 · ${esc(setup.rooms[r])} — 종이 기록표</h3>
+<p>시스템이 멈추면 여기에 적고, 실물 깃발을 꽂습니다. 시각은 시계 기준으로 적어 주세요.</p>
+<table><tr><th style="width:12%">타임</th><th style="width:16%">시각</th><th style="width:18%">조</th><th style="width:18%">결과 (성공/실패)</th><th>메모</th></tr>${'<tr><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(22)}</table></div>`).join('');
+  } });
+})();
+</script>
+</body>
+</html>

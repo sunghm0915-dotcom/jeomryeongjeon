@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>점령전 · 메인 지도</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=5">
+<style>
+body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.mbar{display:flex;align-items:center;gap:20px;padding:10px 28px 6px}
+.mbar h1{font-size:40px;line-height:1}
+.clock{text-align:right;line-height:1}
+.clock small{display:block;font-size:16px;color:var(--sub);font-weight:600;margin-bottom:4px}
+#tm{font:400 56px/1 "Do Hyeon";color:var(--gold);font-variant-numeric:tabular-nums}
+#tm.hurry{color:#ff6b6b;animation:arm .5s infinite alternate}
+.mapwrap{flex:1;position:relative;min-height:0;padding:0 14px}
+#map{display:block;width:100%;height:100%}
+#banner{position:absolute;top:10px;left:50%;transform:translate(-50%,-160%);transition:transform .45s cubic-bezier(.2,1.3,.4,1);background:#fbf6ea;color:#16130e;border-radius:999px;padding:10px 28px 10px 12px;font:400 34px/1.1 "Do Hyeon";display:flex;align-items:center;gap:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap;max-width:94%}
+#banner.show{transform:translate(-50%,0)}
+#banner .sym{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:28px;flex:none}
+#msg{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(11,20,32,.85);border:1px solid var(--line);padding:10px 22px;border-radius:12px;font:400 26px "Do Hyeon"}
+.legend{display:flex;justify-content:center;gap:32px;padding:8px 8px 12px;font-size:19px}
+.mbar .pill{font-size:16px}
+</style>
+</head>
+<body>
+<header class="mbar">
+  <h1>점령전</h1>
+  <span class="sub" id="evName"></span>
+  <span class="grow"></span>
+  <span class="pill" id="phase"></span>
+  <div class="clock"><small id="rnd"></small><span id="tm">--:--</span></div>
+  <span class="conn" id="conn" title="연결 상태"></span>
+</header>
+<main class="mapwrap">
+  <svg id="map" viewBox="0 0 1600 900" role="img" aria-label="아홉 개 영토와 가운데 광장으로 된 점령전 지도"></svg>
+  <div id="banner" role="status" aria-live="polite"></div>
+  <div id="msg" hidden></div>
+</main>
+<footer class="legend" id="legend"></footer>
+<div class="ov" id="ov"><div class="box" id="ovBox"></div></div>
+
+<script src="js/config.js?v=5"></script>
+<script src="js/core.js?v=5"></script>
+<script src="js/store.js?v=5"></script>
+<script src="js/mapview.js?v=5"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  const S = JR.Store, eid = await S.resolveEvent();
+  $('evName').textContent = JR.eventName(eid);
+  let setup = null, events = [], st = null;
+  const mv = JR.MapView($('map'));
+  const recalc = () => { if (setup) st = JR.compute(setup, events, S.now()); };
+  S.open(eid, {
+    onSetup: s => { setup = s; recalc(); if (s) JR.setHTML($('legend'), JR.legendHTML(s)); },
+    onEvents: e => { events = e; recalc(); },
+    onStatus: on => $('conn').classList.toggle('on', on),
+  });
+  setInterval(recalc, 500);
+
+  let banKey = '', banUntil = 0, ovKey = '';
+  function hud(now) {
+    const run = st.phase === 'running';
+    const left = st.roundEndAt - now;
+    $('tm').textContent = run ? JR.fmtMs(left) : '--:--';
+    $('tm').classList.toggle('hurry', run && left < 60000);
+    $('rnd').textContent = `${Math.max(1, st.round)}타임 / ${st.cfg.rounds}`;
+    $('phase').textContent = { idle: '시작 전', running: '진행 중', ended: '정산', final: '최종 결과' }[st.phase];
+    const msg = st.phase === 'idle' ? '곧 1타임이 시작됩니다 · 종료 신호 전에 판정 난 도전만 인정됩니다' : '';
+    $('msg').hidden = !msg; $('msg').textContent = msg;
+    // 점령 알림 띠
+    const f = st.feed[st.feed.length - 1];
+    if (f && now - f.at < 7000) {
+      const k = f.at + f.text;
+      if (k !== banKey) {
+        banKey = k; banUntil = f.at + 7000;
+        const t = f.team != null ? JR.TEAMS[f.team] : { color: '#e7b84a', ink: '#16130e', sym: '⚑' };
+        $('banner').innerHTML = `<span class="sym" style="background:${t.color};color:${t.ink}">${t.sym}</span><span>${JR.esc(f.text)}</span>`;
+      }
+    }
+    $('banner').classList.toggle('show', now < banUntil);
+    // 정산 화면
+    const k2 = st.phase + st.round + st.history.length;
+    if (k2 !== ovKey) {
+      ovKey = k2;
+      const show = st.phase === 'ended' || st.phase === 'final';
+      $('ov').classList.toggle('show', show);
+      if (show) $('ovBox').innerHTML = JR.settlementHTML(setup, st) + (st.phase === 'ended' ? '<p>본부에서 다음 타임을 시작하면 이 화면이 닫힙니다.</p>' : '');
+    }
+  }
+  function frame(ts) {
+    if (st) { mv.update(setup, st, S.now(), null, ts); hud(S.now()); }
+    else if (!setup) { $('msg').hidden = false; $('msg').textContent = '이 행사의 설정이 아직 없습니다. 관리자 화면에서 만들어 주세요.'; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  JR.keepAwake();
+  document.addEventListener('dblclick', () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen());
+})();
+</script>
+</body>
+</html>

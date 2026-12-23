@@ -6,7 +6,7 @@
 <title>점령전 · 방 담당자</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=5">
+<link rel="stylesheet" href="css/app.css?v=6">
 <style>
 .wrap{max-width:560px;margin:0 auto;padding:12px 12px 40px;display:grid;gap:12px}
 .hd{display:flex;align-items:center;gap:12px}
@@ -51,7 +51,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
     <div id="qrsvg"></div>
     <div class="code" id="code"></div>
     <div class="qbar"><i id="qfill"></i></div>
-    <div class="sub">30초마다 바뀝니다. 조 폰 카메라로 찍거나, 조 앱에 숫자 5자리를 입력합니다.</div>
+    <div class="sub">30초마다 바뀝니다. 조 폰 카메라로 찍거나, 조 앱에 아래 숫자를 입력합니다.</div>
   </section>
   <section class="card" id="front"></section>
   <section class="card" id="queue"></section>
@@ -64,9 +64,9 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="js/config.js?v=5"></script>
-<script src="js/core.js?v=5"></script>
-<script src="js/store.js?v=5"></script>
+<script src="js/config.js?v=6"></script>
+<script src="js/core.js?v=6"></script>
+<script src="js/store.js?v=6"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id);
@@ -76,8 +76,9 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
   const LS = `jr:staff:${eid}:${r}`;
 
   function gate() {
+    authed = false;
     if (!setup) { $('gate').hidden = false; $('gMsg').textContent = '이 행사의 설정이 아직 없습니다.'; return; }
-    if (!(r >= 0 && r < 9) || setup.roomTokens[r] !== key) { $('gate').hidden = false; $('app').hidden = true; $('gMsg').textContent = '방 담당자 링크가 올바르지 않습니다. 본부에 새 링크를 받아 주세요.'; $('pin').hidden = $('pinGo').hidden = true; return; }
+    if (!(r >= 0 && r < JR.nRooms(setup)) || setup.roomTokens[r] !== key) { $('gate').hidden = false; $('app').hidden = true; $('gMsg').textContent = r >= JR.nRooms(setup) && r < JR.ROOMS_MAX ? '이 방은 행사 설정에서 빠졌습니다. 본부에 확인해 주세요.' : '방 담당자 링크가 올바르지 않습니다. 본부에 새 링크를 받아 주세요.'; $('pin').hidden = $('pinGo').hidden = true; return; }
     $('gTitle').textContent = JR.landName(setup, r) + ' 담당자';
     authed = localStorage.getItem(LS) === key + ':' + setup.pins[r];
     $('gate').hidden = authed; $('app').hidden = !authed;
@@ -118,7 +119,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
   });
 
   function render() {
-    if (!authed || !st) return;
+    if (!authed || !st || !st.rooms[r]) return;
     const now = S.now(), rs = st.rooms[r], run = st.phase === 'running';
     $('land').textContent = JR.landName(setup, r);
     $('rname').textContent = setup.rooms[r] + ' · ' + JR.eventName(eid);
@@ -171,7 +172,7 @@ summary{cursor:pointer;font-weight:700;min-height:32px}
         qrW = w;
         const code = JR.roomCode(setup.secret, r, w);
         $('qrsvg').innerHTML = JR.qrSVG(`${JR.baseURL()}team.html?e=${encodeURIComponent(eid)}&r=${r}&c=${code}`);
-        $('code').textContent = `${r + 1} ${code}`;
+        $('code').textContent = JR.entryLabel(setup, r, code);
       }
       $('qfill').style.width = (100 - (now % JR.QR_WIN) / JR.QR_WIN * 100) + '%';
       JR.tickTimers($('app'), now);

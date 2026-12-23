@@ -9,7 +9,8 @@ JR.TEAMS = [
   { name: '노랑', color: '#f2b705', sym: '●', ink: '#1d160b' },
   { name: '초록', color: '#1f9d61', sym: '◆', ink: '#fff' },
 ];
-JR.N_ROOMS = 9;
+JR.N_ROOMS = 9;                     // 기본 방 개수
+JR.ROOMS_MIN = 5; JR.ROOMS_MAX = 12; // 행사 설정에서 고를 수 있는 범위
 JR.DEF_CFG = { roundSec: 900, rounds: 3, shieldSec: 120, coolSec: 180, enterSec: 120, queueMax: 3 };
 JR.CFG_INFO = [
   ['roundSec', '타임 길이', '초'],
@@ -19,8 +20,8 @@ JR.CFG_INFO = [
   ['enterSec', '입장 후 시작 대기 한도', '초'],
   ['queueMax', '대기열 최대', '조'],
 ];
-JR.DEFAULT_PEOPLE = ['모세', '노아', '다윗', '에스더', '다니엘', '요나', '느헤미야', '베드로', '바울'];
-JR.DEFAULT_ROOMS = ['1층 101호', '1층 102호', '1층 소예배실', '2층 201호', '2층 202호', '2층 203호', '3층 301호', '3층 302호', '지하 친교실'];
+JR.DEFAULT_PEOPLE = ['모세', '노아', '다윗', '에스더', '다니엘', '요나', '느헤미야', '베드로', '바울', '욥', '삼손', '삭개오'];
+JR.DEFAULT_ROOMS = ['1층 101호', '1층 102호', '1층 소예배실', '2층 201호', '2층 202호', '2층 203호', '3층 301호', '3층 302호', '지하 친교실', '3층 303호', '지하 교육관', '지하 소예배실'];
 JR.BIOS = {
   '모세': '이집트에서 노예로 살던 이스라엘 백성을 이끌어 낸 지도자입니다. 하나님의 능력으로 홍해를 건넜습니다. (출애굽기 14장)',
   '노아': '모두가 비웃을 때도 하나님 말씀대로 방주를 지어 가족과 동물들을 홍수에서 지켰습니다. (창세기 6~9장)',
@@ -60,22 +61,55 @@ JR.keepAwake = async () => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') req(); });
 };
 
+// ---------- 관리자 비밀번호 (관리자 화면 · 인쇄물) ----------
+// 코드에는 비밀번호의 지문(SHA-256)만 있습니다. https 주소나 localhost에서만 동작합니다.
+JR.sha256 = async str => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)))].map(b => b.toString(16).padStart(2, '0')).join('');
+JR.adminHashOf = pw => JR.sha256('jeomryeong|' + pw);
+JR.ADMIN_KEY = 'jr:admin';
+JR.adminSaved = () => !!window.JR_CONFIG.adminHash && sessionStorage.getItem(JR.ADMIN_KEY) === window.JR_CONFIG.adminHash;
+JR.adminTry = async pw => {
+  if (!window.crypto || !crypto.subtle) throw new Error('https 주소에서 열어 주세요');
+  const ok = (await JR.adminHashOf(pw)) === window.JR_CONFIG.adminHash;
+  if (ok) sessionStorage.setItem(JR.ADMIN_KEY, window.JR_CONFIG.adminHash);
+  return ok;
+};
+// 잠금 화면: gateEl 안의 #pin, #pinGo, #gMsg를 씁니다. 통과하면 onOk() 한 번.
+JR.adminGate = function (gateEl, onOk) {
+  const q = s => gateEl.querySelector(s);
+  if (JR.adminSaved()) { gateEl.hidden = true; onOk(); return; }
+  gateEl.hidden = false;
+  const go = async () => {
+    try {
+      if (await JR.adminTry(q('#pin').value)) { gateEl.hidden = true; onOk(); }
+      else q('#gMsg').innerHTML = '<span class="err">비밀번호가 맞지 않습니다.</span>';
+    } catch (e) { q('#gMsg').innerHTML = `<span class="err">${JR.esc(e.message)}</span>`; }
+  };
+  q('#pinGo').onclick = go;
+  q('#pin').onkeydown = e => { if (e.key === 'Enter') go(); };
+};
+
 // ---------- 행사 설정 ----------
-JR.makeSetup = function (teams, gpt, prev) {
+// nRooms를 주지 않으면 이전 설정의 방 개수(없으면 9)를 그대로 씁니다.
+// 방 개수를 바꾸면 앞쪽 방의 인물·방 이름·소개·링크·PIN은 그대로 두고, 늘어난 방만 새로 만듭니다.
+JR.makeSetup = function (teams, gpt, prev, nRooms) {
   prev = prev || {};
   const NG = teams * gpt, old = prev.groupTokens || [];
-  const people = prev.people || JR.DEFAULT_PEOPLE.slice();
+  const NR = Math.min(JR.ROOMS_MAX, Math.max(JR.ROOMS_MIN, nRooms || JR.nRooms(prev)));
+  const fit = (arr, make) => [...Array(NR)].map((_, r) => (arr && arr[r] != null && arr[r] !== '') ? arr[r] : make(r));
+  const people = fit(prev.people, r => JR.DEFAULT_PEOPLE[r] || `인물 ${r + 1}`);
   return {
-    teams, groupsPerTeam: gpt,
+    teams, groupsPerTeam: gpt, nRooms: NR,
     people,
-    rooms: prev.rooms || JR.DEFAULT_ROOMS.slice(),
-    bios: prev.bios || people.map(p => JR.BIOS[p] || ''),
+    rooms: fit(prev.rooms, r => JR.DEFAULT_ROOMS[r] || `방 ${r + 1}`),
+    bios: fit(prev.bios, r => JR.BIOS[people[r]] || ''),
     secret: prev.secret || JR.rid(16),
-    roomTokens: prev.roomTokens || [...Array(9)].map(() => JR.rid(8)),
-    pins: prev.pins || [...Array(9)].map(JR.pin4),
+    roomTokens: fit(prev.roomTokens, () => JR.rid(8)),
+    pins: fit(prev.pins, JR.pin4),
     groupTokens: [...Array(NG)].map((_, i) => old[i] || JR.rid(6)),
   };
 };
+// 예전 설정(nRooms 없음)은 인물 수로, 그것도 없으면 9로 봅니다.
+JR.nRooms = s => (s && (s.nRooms || (s.people && s.people.length))) || JR.N_ROOMS;
 JR.nGroups = s => s.teams * s.groupsPerTeam;
 JR.teamOf = (s, g) => Math.floor(g / s.groupsPerTeam);
 JR.groupName = (s, g) => { const t = JR.TEAMS[JR.teamOf(s, g)]; return `${t.sym} ${t.name} ${g + 1}조`; };
@@ -96,6 +130,17 @@ JR.codeOk = (secret, r, code, t) => {
   const w = Math.floor(t / JR.QR_WIN);
   return [w, w - 1, w + 1].some(x => JR.roomCode(secret, r, x) === String(code));
 };
+// 화면에 보이는 입장 숫자: 방 번호 + 코드 4자리. 방이 10개 이상이면 방 번호를 두 자리로 씁니다 (예: 3 1234 / 03 1234).
+JR.roomNumW = setup => (JR.nRooms(setup) >= 10 ? 2 : 1);
+JR.entryLabel = (setup, r, code) => `${String(r + 1).padStart(JR.roomNumW(setup), '0')} ${code}`;
+JR.entryLen = setup => JR.roomNumW(setup) + 4;
+// 입력한 숫자 → { r, code } (5자리면 방 번호 1자리, 6자리면 2자리)
+JR.parseEntry = digits => {
+  if (digits.length === 5) return { r: +digits[0] - 1, code: digits.slice(1) };
+  if (digits.length === 6) return { r: +digits.slice(0, 2) - 1, code: digits.slice(2) };
+  return null;
+};
+
 
 // ---------- 규칙 계산기 ----------
 // 기록(events)은 지우지 않고 쌓기만 하고, 현재 상태는 언제나 처음부터 다시 계산합니다.
@@ -113,12 +158,12 @@ JR.undoneSet = function (sorted) {
 };
 
 JR.compute = function (setup, events, now) {
-  const T = setup.teams, GP = setup.groupsPerTeam, NG = T * GP;
+  const T = setup.teams, GP = setup.groupsPerTeam, NG = T * GP, NR = JR.nRooms(setup);
   const sorted = JR.sortEvents(events);
   const undone = JR.undoneSet(sorted);
   const S = {
     cfg: { ...JR.DEF_CFG }, phase: 'idle', round: 0, roundStart: 0, endAt: 0,
-    rooms: [...Array(9)].map(() => ({ owner: -1, by: -1, shield: 0, capAt: 0, front: null, queue: [], lost: [] })),
+    rooms: [...Array(NR)].map(() => ({ owner: -1, by: -1, shield: 0, capAt: 0, front: null, queue: [], lost: [] })),
     groups: [...Array(NG)].map((_, i) => ({ i, team: Math.floor(i / GP), loc: -1, caps: 0, tries: 0, notice: null })),
     cool: {}, scores: Array(T).fill(0), succ: Array(T).fill(0), history: [], feed: [], res: {}, undone, sorted,
   };
@@ -180,7 +225,7 @@ JR.compute = function (setup, events, now) {
     for (;;) {
       if (S.phase !== 'running') return;
       let best = S.roundStart + S.cfg.roundSec * 1000, br = -1;
-      for (let r = 0; r < 9; r++) {
+      for (let r = 0; r < NR; r++) {
         const f = R[r].front;
         if (f && !f.started) { const d = f.since + S.cfg.enterSec * 1000; if (d < best) { best = d; br = r; } }
       }

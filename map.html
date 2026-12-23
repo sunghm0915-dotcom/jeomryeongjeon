@@ -6,7 +6,7 @@
 <title>점령전 · 메인 지도</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=5">
+<link rel="stylesheet" href="css/app.css?v=6">
 <style>
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
 .mbar{display:flex;align-items:center;gap:20px;padding:10px 28px 6px}
@@ -36,17 +36,17 @@ body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
   <span class="conn" id="conn" title="연결 상태"></span>
 </header>
 <main class="mapwrap">
-  <svg id="map" viewBox="0 0 1600 900" role="img" aria-label="아홉 개 영토와 가운데 광장으로 된 점령전 지도"></svg>
+  <svg id="map" viewBox="0 0 1600 900" role="img" aria-label="성경인물 영토들과 가운데 광장으로 된 점령전 지도"></svg>
   <div id="banner" role="status" aria-live="polite"></div>
   <div id="msg" hidden></div>
 </main>
 <footer class="legend" id="legend"></footer>
 <div class="ov" id="ov"><div class="box" id="ovBox"></div></div>
 
-<script src="js/config.js?v=5"></script>
-<script src="js/core.js?v=5"></script>
-<script src="js/store.js?v=5"></script>
-<script src="js/mapview.js?v=5"></script>
+<script src="js/config.js?v=6"></script>
+<script src="js/core.js?v=6"></script>
+<script src="js/store.js?v=6"></script>
+<script src="js/mapview.js?v=6"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id);

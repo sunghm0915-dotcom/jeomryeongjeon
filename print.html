@@ -6,7 +6,7 @@
 <title>점령전 · 인쇄물</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=5">
+<link rel="stylesheet" href="css/app.css?v=6">
 <style>
 body{background:#fff;color:#16130e}
 .bar0{padding:14px 18px;background:#0b1420;color:#ece6d8;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -29,19 +29,31 @@ h2.sec{font-size:30px;margin:22px 18px 8px}
 </style>
 </head>
 <body>
+<div class="center" id="gate" hidden style="background:#0b1420;min-height:100vh">
+  <div class="card stack">
+    <h2>인쇄물</h2>
+    <p class="sub" id="gMsg">담당자 링크와 PIN이 들어 있어서 관리자 비밀번호로 잠겨 있습니다.</p>
+    <input id="pin" type="password" autocomplete="off" aria-label="관리자 비밀번호">
+    <button class="gold" id="pinGo">들어가기</button>
+  </div>
+</div>
+<div id="page" hidden>
 <div class="bar0"><b>인쇄물</b><span class="sub" id="ev"></span><button class="gold" onclick="print()">인쇄</button><span class="sub">조 카드 · 담당자 카드 · 방별 종이 기록표(백업)</span></div>
 <h2 class="sec">조 카드 (조 폰으로 한 번 찍으면 로그인)</h2>
 <div class="cards" id="cards"></div>
 <h2 class="sec">방 담당자 카드 (담당자 폰으로 찍고 PIN 입력) · 학생에게 보이지 않게</h2>
 <div class="staff" id="staff"></div>
 <div id="sheets"></div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="js/config.js?v=5"></script>
-<script src="js/core.js?v=5"></script>
-<script src="js/store.js?v=5"></script>
+<script src="js/config.js?v=6"></script>
+<script src="js/core.js?v=6"></script>
+<script src="js/store.js?v=6"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id), esc = JR.esc, S = JR.Store;
+  await new Promise(ok => JR.adminGate($('gate'), ok));
+  $('page').hidden = false;
   const eid = await S.resolveEvent(), e = encodeURIComponent(eid), base = JR.baseURL();
   $('ev').textContent = JR.eventName(eid);
   S.open(eid, { onSetup: setup => {

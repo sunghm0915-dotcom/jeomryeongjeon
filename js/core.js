@@ -11,7 +11,7 @@ JR.TEAMS = [
 ];
 JR.N_ROOMS = 9;                     // 기본 방 개수
 JR.ROOMS_MIN = 5; JR.ROOMS_MAX = 12; // 행사 설정에서 고를 수 있는 범위
-JR.DEF_CFG = { roundSec: 900, rounds: 3, shieldSec: 120, coolSec: 180, enterSec: 120, duelWaitSec: 120, queueMax: 3 };
+JR.DEF_CFG = { roundSec: 900, rounds: 3, shieldSec: 120, coolSec: 180, enterSec: 120, duelWaitSec: 120, defArriveSec: 90, queueMax: 3 };
 JR.CFG_INFO = [
   ['roundSec', '라운드 길이', '초'],
   ['rounds', '라운드 수', '번'],
@@ -19,6 +19,7 @@ JR.CFG_INFO = [
   ['coolSec', '뺏긴 팀 재도전 제한', '초'],
   ['enterSec', '입장 후 시작 대기 한도', '초'],
   ['duelWaitSec', '대결 상대 기다림 한도 (지나면 수비대와 대결)', '초'],
+  ['defArriveSec', '방어 수락 후 도착 제한 시간', '초'],
   ['queueMax', '대기열 최대', '조'],
 ];
 // 진행 방식 프리셋. 라운드마다: 이름, 지난 라운드 영토 유지(keep), 영토당 점수(pts), 연결 보너스(bingo, 줄당), 공개 전까지 숨김(secret)
@@ -211,7 +212,7 @@ JR.compute = function (setup, events, now) {
   const undone = JR.undoneSet(sorted);
   const S = {
     cfg: { ...JR.DEF_CFG }, phase: 'idle', round: 0, roundStart: 0, endAt: 0,
-    rooms: [...Array(NR)].map((_, r) => ({ duel: JR.isDuel(setup, r), owner: -1, by: -1, shield: 0, capAt: 0, front: null, queue: [], lost: [] })),
+    rooms: [...Array(NR)].map((_, r) => ({ duel: JR.isDuel(setup, r), owner: -1, by: -1, shield: 0, capAt: 0, front: null, queue: [], lost: [], def: null })),
     groups: [...Array(NG)].map((_, i) => ({ i, team: Math.floor(i / GP), loc: -1, caps: 0, tries: 0, got: [], notice: null })),
     cool: {}, scores: Array(T).fill(0), succ: Array(T).fill(0), history: [], feed: [], res: {}, undone, sorted,
     revealed: new Set(),
@@ -236,14 +237,34 @@ JR.compute = function (setup, events, now) {
   const queueNotes = (r, x) => R[r].queue.forEach((gi, j) => note(G[gi], x, `${P(r)} 대기 ${j + 1}번째`, 'queue'));
   const waitMsg = (r) => R[r].duel ? `${P(r)} 입장 · 대결 상대를 기다립니다 (${JR.fmtMs(S.cfg.duelWaitSec * 1000)} 지나면 수비대와 대결)` : `${P(r)} 입장 · 담당자가 시작을 누르면 도전합니다`;
 
+  // ---- 방어 요청 ----
+  // def = { status: 'ask' | 'coming' | 'declined' | 'noshow', at, by(수락한 조), until(도착 제한) }
+  // 주인이 있는 대결 땅에 다른 팀 조가 혼자 들어오면 주인 팀에 방어 요청을 보냄
+  function askDefense(r, x) {
+    const rm = R[r], f = rm.front;
+    if (!rm.duel || !f || f.started || f.g2 >= 0 || rm.owner < 0 || G[f.g].team === rm.owner) { rm.def = null; return; }
+    if (rm.def && rm.def.g === f.g) return; // 같은 도전 조에 대한 요청은 그대로
+    rm.def = { status: 'ask', at: x, g: f.g, by: -1, until: 0 };
+    feed(x, `⚔ ${JR.groupName(setup, f.g)}, ${P(r)}에 도전! ${TN(rm.owner)} 팀은 방어하러 올까요?`, 'def', { r, team: G[f.g].team });
+  }
+  // 수비대 대결을 시작할 수 있는 시각
+  function npcReadyAt(rm) {
+    const f = rm.front, d = rm.def, base = f.since + S.cfg.duelWaitSec * 1000;
+    if (d && d.status === 'coming') return Infinity;
+    if (d && (d.status === 'declined' || d.status === 'noshow')) return Math.min(base, d.at);
+    return base;
+  }
+  const defendingRoom = gi => R.findIndex(rm => rm.def && rm.def.status === 'coming' && rm.def.by === gi);
+
   // 대결 방의 두 번째 자리를 대기열에서 채움 (앞 조와 다른 팀만)
   function fillSecond(r, x) {
     const rm = R[r], f = rm.front;
     if (!rm.duel || !f || f.started || f.g2 >= 0) return;
-    const j = rm.queue.findIndex(gi => G[gi].team !== G[f.g].team);
+    const res = rm.def && rm.def.status === 'coming' ? rm.def.by : -1;
+    const j = rm.queue.findIndex(gi => G[gi].team !== G[f.g].team && (res < 0 || gi === res));
     if (j < 0) return;
     const gi = rm.queue.splice(j, 1)[0];
-    f.g2 = gi; f.since2 = x;
+    f.g2 = gi; f.since2 = x; rm.def = null;
     note(G[f.g], x, `${P(r)} 대결 상대 도착: ${JR.groupName(setup, gi)}`, 'turn');
     note(G[gi], x, `${P(r)} 대결 상대: ${JR.groupName(setup, f.g)} · 담당자에게 가세요`, 'turn');
   }
@@ -255,6 +276,7 @@ JR.compute = function (setup, events, now) {
       else { g.loc = -1; note(g, x, `${P(r)}: ${why}. 광장으로 돌아갑니다`, 'bump'); }
     }
     fillSecond(r, x);
+    askDefense(r, x);
     queueNotes(r, x);
   }
   function removeGroup(g, x) {
@@ -262,9 +284,9 @@ JR.compute = function (setup, events, now) {
     const r = g.loc, rm = R[r], f = rm.front;
     g.loc = -1;
     if (f && f.g === g.i) {
-      if (f.g2 >= 0 && !f.started) { f.g = f.g2; f.g2 = -1; f.since = f.since2 || x; f.since2 = 0; note(G[f.g], x, waitMsg(r), 'turn'); fillSecond(r, x); queueNotes(r, x); }
-      else { rm.front = null; promote(r, x); }
-    } else if (f && f.g2 === g.i) { f.g2 = -1; f.since2 = 0; if (!f.started) note(G[f.g], x, waitMsg(r), 'turn'); fillSecond(r, x); queueNotes(r, x); }
+      if (f.g2 >= 0 && !f.started) { f.g = f.g2; f.g2 = -1; f.since = f.since2 || x; f.since2 = 0; note(G[f.g], x, waitMsg(r), 'turn'); fillSecond(r, x); askDefense(r, x); queueNotes(r, x); }
+      else { rm.front = null; rm.def = null; promote(r, x); }
+    } else if (f && f.g2 === g.i) { f.g2 = -1; f.since2 = 0; if (!f.started) note(G[f.g], x, waitMsg(r), 'turn'); fillSecond(r, x); askDefense(r, x); queueNotes(r, x); }
     else { rm.queue = rm.queue.filter(i => i !== g.i); queueNotes(r, x); }
   }
   function capture(r, g, x, how) {
@@ -288,7 +310,7 @@ JR.compute = function (setup, events, now) {
     feed(x, `${JR.groupName(setup, g.i)}, ${JR.josa(P(r), '을', '를')} 지켜 냈습니다!`, 'cap', { r, team: g.team, prev: g.team });
   }
   function endRound(x) {
-    R.forEach(rm => { rm.front = null; rm.queue = []; });
+    R.forEach(rm => { rm.front = null; rm.queue = []; rm.def = null; });
     G.forEach(g => { if (g.loc >= 0) note(g, x, '라운드 종료 · 진행 중이던 도전은 인정되지 않습니다', 'end'); g.loc = -1; });
     const rule = JR.ruleOf(setup, S.round), owners = R.map(rm => rm.owner);
     const cnt = Array(T).fill(0), lines = Array(T).fill(0), pts = Array(T).fill(0);
@@ -304,16 +326,26 @@ JR.compute = function (setup, events, now) {
   function deadline(rm) {
     const f = rm.front;
     if (!f || f.started) return Infinity;
-    if (rm.duel && f.g2 < 0) return f.since + (S.cfg.duelWaitSec + S.cfg.enterSec) * 1000;
+    if (rm.duel && f.g2 < 0) { const d = rm.def; if (d && d.status === 'coming') return Math.max(f.since + S.cfg.duelWaitSec * 1000, d.until) + S.cfg.enterSec * 1000; return npcReadyAt(rm) + S.cfg.enterSec * 1000; }
     return Math.max(f.since, f.since2 || 0) + S.cfg.enterSec * 1000;
   }
   function advance(x) {
     for (;;) {
       if (S.phase !== 'running') return;
-      let best = S.roundStart + S.cfg.roundSec * 1000, br = -1;
-      for (let r = 0; r < NR; r++) { const d = deadline(R[r]); if (d < best) { best = d; br = r; } }
+      let best = S.roundStart + S.cfg.roundSec * 1000, br = -1, kind = '';
+      for (let r = 0; r < NR; r++) {
+        const d = deadline(R[r]); if (d < best) { best = d; br = r; kind = 'cancel'; }
+        const df = R[r].def; if (df && df.status === 'coming' && df.until < best) { best = df.until; br = r; kind = 'noshow'; }
+      }
       if (best > x) return;
       if (br < 0) endRound(best);
+      else if (kind === 'noshow') {
+        const rm = R[br], df = rm.def, gd = G[df.by];
+        df.status = 'noshow'; df.at = best;
+        S.cool[gd.team + '-' + br] = best + S.cfg.coolSec * 1000;
+        note(gd, best, `${P(br)}: 제한 시간 안에 도착하지 않아 방어가 취소되었습니다. ${JR.fmtMs(S.cfg.coolSec * 1000)} 동안 이 땅에 들어갈 수 없습니다`, 'bump');
+        if (rm.front) note(G[rm.front.g], best, `${P(br)}: 방어 팀이 오지 않았습니다. 담당자가 수비대와 대결을 시작할 수 있습니다`, 'turn');
+      }
       else {
         const rm = R[br], f = rm.front;
         rm.front = null;
@@ -323,7 +355,7 @@ JR.compute = function (setup, events, now) {
     }
   }
   function finishFront(r) {
-    const f = R[r].front; R[r].front = null;
+    const f = R[r].front; R[r].front = null; R[r].def = null;
     for (const gi of [f.g, f.g2]) if (gi >= 0) { G[gi].loc = -1; G[gi].tries++; }
     return f;
   }
@@ -348,7 +380,7 @@ JR.compute = function (setup, events, now) {
         const rule = JR.ruleOf(setup, S.round);
         R.forEach(m => {
           if (!rule.keep) { m.owner = -1; m.by = -1; m.capAt = 0; }
-          m.shield = 0; m.front = null; m.queue = []; m.lost = [];
+          m.shield = 0; m.front = null; m.queue = []; m.lost = []; m.def = null;
         });
         G.forEach(g2 => { g2.loc = -1; g2.notice = null; });
         feed(x, `${JR.roundTitle(setup, S.round)} 시작!` + (S.round > 1 ? (rule.keep ? ' · 영토 유지' : ' · 모든 영토 초기화') : ''), 'round');
@@ -365,15 +397,18 @@ JR.compute = function (setup, events, now) {
         if (!g || !rm) return '잘못된 조 또는 방';
         if (e.by === 'group' && !JR.codeOk(setup.secret, r, e.code, x)) return 'QR을 다시 찍어 주세요';
         if (g.loc >= 0) return g.loc === r ? '이미 이 방에 입장해 있습니다' : '이미 다른 방에 입장해 있습니다';
+        const dr = defendingRoom(g.i);
+        if (dr >= 0 && dr !== r) return `${P(dr)} 방어하러 가는 중입니다`;
         const why = blockReason(g, r, x);
         if (why) return why;
         const f = rm.front;
-        const second = rm.duel && f && !f.started && f.g2 < 0 && G[f.g].team !== g.team;
+        const resv = rm.def && rm.def.status === 'coming' ? rm.def.by : -1;
+        const second = rm.duel && f && !f.started && f.g2 < 0 && G[f.g].team !== g.team && (resv < 0 || resv === g.i);
         if (f && !second && rm.queue.length >= S.cfg.queueMax) return '대기열이 가득 찼습니다';
         g.loc = r;
-        if (!f) { rm.front = { g: g.i, g2: -1, since: x, since2: 0, started: false, npc: false }; note(g, x, waitMsg(r), 'turn'); }
+        if (!f) { rm.front = { g: g.i, g2: -1, since: x, since2: 0, started: false, npc: false }; note(g, x, waitMsg(r), 'turn'); askDefense(r, x); }
         else if (second) {
-          f.g2 = g.i; f.since2 = x;
+          f.g2 = g.i; f.since2 = x; rm.def = null;
           note(G[f.g], x, `${P(r)} 대결 상대 도착: ${JR.groupName(setup, g.i)}`, 'turn');
           note(g, x, `${P(r)} 대결 상대: ${JR.groupName(setup, f.g)} · 담당자가 시작을 누르면 대결합니다`, 'turn');
         } else { rm.queue.push(g.i); note(g, x, `${P(r)} 대기 ${rm.queue.length}번째`, 'queue'); }
@@ -396,7 +431,8 @@ JR.compute = function (setup, events, now) {
         if (rm.duel) {
           if (e.npc) {
             if (f.g2 >= 0) return '대결 상대가 와 있습니다. 대결로 시작하세요';
-            if (x < f.since + S.cfg.duelWaitSec * 1000) return '아직 대결 상대를 기다리는 시간입니다';
+            if (rm.def && rm.def.status === 'coming') return '방어 팀 조가 오는 중입니다';
+            if (x < npcReadyAt(rm)) return '아직 대결 상대를 기다리는 시간입니다';
             f.npc = true;
           } else if (f.g2 < 0) return '대결 상대가 아직 없습니다';
         }
@@ -434,9 +470,29 @@ JR.compute = function (setup, events, now) {
       case 'VOID': {
         if (!rm) return '잘못된 방';
         if (!rm.front) return '입장한 조가 없습니다';
-        const f = rm.front; rm.front = null;
+        const f = rm.front; rm.front = null; rm.def = null;
         for (const k of [f.g, f.g2]) if (k >= 0) { G[k].loc = -1; note(G[k], x, `${P(r)} 도전이 무효 처리되었습니다`, 'bump'); }
         promote(r, x);
+        return null;
+      }
+      case 'DEF_ACCEPT': case 'DEF_DECLINE': {
+        if (!g || !rm) return '잘못된 조 또는 방';
+        const d = rm.def;
+        if (!d || !rm.front || d.g !== rm.front.g) return '방어 요청이 끝났습니다';
+        if (g.team !== rm.owner) return '이 땅의 주인 팀이 아닙니다';
+        if (d.status !== 'ask') return d.status === 'coming' ? (d.by === g.i ? '이미 방어하러 가는 중입니다' : `${G[d.by].i + 1}조가 이미 방어하러 갑니다`) : '이미 방어를 포기했습니다';
+        if (e.type === 'DEF_DECLINE') {
+          d.status = 'declined'; d.at = x;
+          note(G[rm.front.g], x, `${P(r)}: ${TN(rm.owner)} 팀이 방어를 포기했습니다. 담당자가 수비대와 대결을 시작할 수 있습니다`, 'turn');
+          return null;
+        }
+        if (g.loc >= 0) return '다른 방에 있는 조는 방어하러 갈 수 없습니다';
+        if (defendingRoom(g.i) >= 0) return '이미 다른 땅을 방어하러 가는 중입니다';
+        const why = blockReason(g, r, x); if (why) return why;
+        d.status = 'coming'; d.by = g.i; d.at = x; d.until = x + S.cfg.defArriveSec * 1000;
+        note(g, x, `${P(r)} 방어하러 가세요! ${JR.fmtMs(S.cfg.defArriveSec * 1000)} 안에 도착해서 QR을 찍어야 대결이 성립합니다`, 'turn');
+        note(G[rm.front.g], x, `${P(r)}: ${JR.groupName(setup, g.i)}가 방어하러 오는 중입니다`, 'turn');
+        feed(x, `🛡 ${JR.groupName(setup, g.i)}, ${P(r)} 방어하러 출발!`, 'def', { r, team: g.team });
         return null;
       }
       case 'MOVE': {
@@ -445,8 +501,8 @@ JR.compute = function (setup, events, now) {
         if (!rm) { note(g, x, '본부가 광장으로 옮겼습니다', 'info'); return null; }
         g.loc = r;
         const f = rm.front;
-        if (!f) rm.front = { g: g.i, g2: -1, since: x, since2: 0, started: false, npc: false };
-        else if (rm.duel && !f.started && f.g2 < 0 && G[f.g].team !== g.team) { f.g2 = g.i; f.since2 = x; }
+        if (!f) { rm.front = { g: g.i, g2: -1, since: x, since2: 0, started: false, npc: false }; askDefense(r, x); }
+        else if (rm.duel && !f.started && f.g2 < 0 && G[f.g].team !== g.team) { f.g2 = g.i; f.since2 = x; rm.def = null; }
         else rm.queue.push(g.i);
         note(g, x, `본부가 ${P(r)}(으)로 옮겼습니다`, 'info');
         return null;
@@ -468,12 +524,17 @@ JR.compute = function (setup, events, now) {
   S.check = (gi, r, x) => blockReason(G[gi], r, x);
   // 이 조가 지금 이 방에 들어갈 수 있는지 (대기열 포함)
   S.canEnter = (gi, r, x) => {
+    const dr = defendingRoom(gi); if (dr >= 0 && dr !== r) return `${P(dr)} 방어하러 가는 중입니다`;
     const why = blockReason(G[gi], r, x); if (why) return why;
-    const rm = R[r], f = rm.front;
-    const second = rm.duel && f && !f.started && f.g2 < 0 && G[f.g].team !== G[gi].team;
+    const rm = R[r], f = rm.front, resv = rm.def && rm.def.status === 'coming' ? rm.def.by : -1;
+    const second = rm.duel && f && !f.started && f.g2 < 0 && G[f.g].team !== G[gi].team && (resv < 0 || resv === gi);
     return f && !second && rm.queue.length >= S.cfg.queueMax ? '대기열이 가득 찼습니다' : null;
   };
   S.inFront = inFront;
+  S.npcReadyAt = r => (R[r].front ? npcReadyAt(R[r]) : Infinity);
+  S.defendingRoom = defendingRoom;
+  // 이 조에게 온 방어 요청 (조 앱 알림용): 주인 팀이고 광장에 있을 때만
+  S.defenseAsks = gi => G[gi].loc >= 0 ? [] : R.map((rm, r) => ({ rm, r })).filter(({ rm }) => rm.def && rm.def.status === 'ask' && rm.owner === G[gi].team && rm.front).map(({ r }) => r);
   S.roundEndAt = S.roundStart + S.cfg.roundSec * 1000;
   S.rule = JR.ruleOf(setup, Math.max(1, S.round));
   S.nextVisible = () => { const n = S.round + 1; return n <= S.cfg.rounds && (!JR.ruleOf(setup, n).secret || S.revealed.has(n)); };
@@ -495,6 +556,8 @@ JR.describe = function (e, setup, byId) {
     case 'DUEL_WIN': return `${L} · ${G} 대결 승리${e.eff != null && e.by === 'admin' ? ' (정정)' : ''}`;
     case 'VOID': return `${L} 도전 무효 (본부)`;
     case 'REVEAL': return `${e.round}라운드 규칙 공개`;
+    case 'DEF_ACCEPT': return `${G} → ${L} 방어 수락`;
+    case 'DEF_DECLINE': return `${G} → ${L} 방어 포기`;
     case 'MOVE': return `${G} 위치 강제 수정 → ${e.roomId >= 0 ? L : '광장'}`;
     case 'UNDO': { const t = byId && byId[e.target]; return '되돌리기: ' + (t ? JR.describe(t, setup, byId) : '?'); }
     case 'ROUND_START': return '라운드 시작';

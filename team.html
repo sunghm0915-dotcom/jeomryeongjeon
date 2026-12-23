@@ -6,7 +6,7 @@
 <title>점령전 · 조별 앱</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=7">
+<link rel="stylesheet" href="css/app.css?v=8">
 <style>
 .wrap{max-width:560px;margin:0 auto;padding:0 0 40px;display:grid;gap:12px}
 .thd{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 14px;color:#fff}
@@ -32,6 +32,11 @@
 .land .st{font-size:13px;text-align:right}
 .land.mine{background:#1b2c40}
 .can{color:#6be39d;font-weight:700}
+.defask{background:#5a2d8c;color:#fff;border-radius:14px;padding:14px 16px;display:grid;gap:10px;animation:arm .6s ease-in-out infinite alternate}
+.defask b{font:400 24px/1.2 "Do Hyeon"}
+.defask .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.defgo{background:var(--gold);color:#16130e;border-radius:14px;padding:14px 16px}
+.defgo b{font:400 26px/1.2 "Do Hyeon"}
 .hold{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;opacity:.6}
 .hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(229,72,77,.45)}
 .hold span{position:relative}
@@ -58,6 +63,7 @@
   <div class="in">
     <div id="settle"></div>
     <div class="notice" id="notice" hidden role="status" aria-live="polite"></div>
+    <div id="defense"></div>
     <section class="card" id="now"></section>
     <section class="card" id="rule"></section>
     <section class="card" id="enter" hidden>
@@ -75,10 +81,10 @@
 </div>
 <div class="ov" id="scan"><div class="stack"><video playsinline muted></video><p>방 담당자 폰의 QR을 비춰 주세요</p><button id="scanClose">닫기</button></div></div>
 
-<script src="js/config.js?v=7"></script>
-<script src="js/core.js?v=7"></script>
-<script src="js/store.js?v=7"></script>
-<script src="js/mapview.js?v=7"></script>
+<script src="js/config.js?v=8"></script>
+<script src="js/core.js?v=8"></script>
+<script src="js/store.js?v=8"></script>
+<script src="js/mapview.js?v=8"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id);
@@ -151,6 +157,13 @@
   };
   $('code').onkeydown = e => { if (e.key === 'Enter') $('codeGo').onclick(); };
   document.body.addEventListener('click', e => {
+    const d = e.target.closest('[data-def]');
+    if (d && st) {
+      const r = +d.dataset.r, acc = d.dataset.def === 'accept';
+      if (!acc && !confirm(JR.landName(setup, r) + ' 방어를 포기할까요? 우리 팀 다른 조도 방어할 수 없게 됩니다.')) return;
+      waitId = S.push({ type: acc ? 'DEF_ACCEPT' : 'DEF_DECLINE', roomId: r, groupId: me, teamId: team, by: 'group' });
+      recalc(); render(); return;
+    }
     const b = e.target.closest('[data-act="cancel"]'); if (!b || !st) return;
     const g = st.groups[me];
     if (g.loc >= 0 && confirm(JR.landName(setup, g.loc) + ' 입장을 취소할까요?')) { S.push({ type: 'CANCEL', roomId: g.loc, groupId: me, teamId: team, by: 'group' }); recalc(); render(); }
@@ -195,6 +208,22 @@
       const k = n.at + n.text;
       if (k !== lastNoticeKey) { lastNoticeKey = k; if (['turn', 'win', 'bump'].includes(n.kind) && navigator.vibrate) navigator.vibrate(200); }
     }
+    // 방어 요청 알림 / 방어하러 가는 중
+    let dh = '';
+    if (run) {
+      const dr = st.defendingRoom(me);
+      if (dr >= 0) {
+        const df = st.rooms[dr].def;
+        dh = `<div class="defgo"><b>🛡 ${JR.esc(JR.landName(setup, dr))} 방어하러 가는 중</b><div><b data-cd="${df.until}"></b> 안에 도착해서 담당자 폰의 QR을 찍으세요. 늦으면 ${JR.fmtMs(st.cfg.coolSec * 1000)} 동안 이 땅에 못 들어갑니다.</div><div class="sub" style="color:#3a2a08">${JR.esc(setup.rooms[dr])} · 상대: ${JR.esc(JR.groupName(setup, st.rooms[dr].front.g))}</div></div>`;
+      } else {
+        dh = st.defenseAsks(me).map(r => {
+          const f = st.rooms[r].front;
+          return `<div class="defask"><b>⚔ ${JR.esc(JR.landName(setup, r))}에 ${JR.esc(JR.groupName(setup, f.g))}가 도전했습니다!</b><div>우리 땅입니다. 방어하러 가면 ${JR.fmtMs(st.cfg.defArriveSec * 1000)} 안에 ${JR.esc(setup.rooms[r])}에 도착해야 합니다. 먼저 누른 조 하나만 갈 수 있습니다.</div><div class="two"><button class="gold" data-def="accept" data-r="${r}">방어하러 가기</button><button data-def="decline" data-r="${r}">포기</button></div></div>`;
+        }).join('');
+      }
+    }
+    if (dh && dh !== $('defense')._h && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    JR.setHTML($('defense'), dh);
     // 정산
     JR.setHTML($('settle'), (st.phase === 'ended' || st.phase === 'final') ? `<div class="box">${JR.settlementHTML(setup, st)}</div>` : '');
     // 지금 상태
@@ -207,7 +236,7 @@
       const rs = st.rooms[g.loc], F = rs.front, L = JR.esc(JR.landName(setup, g.loc));
       const inF = F && (F.g === me || F.g2 === me), other = F ? (F.g === me ? F.g2 : F.g) : -1;
       if (inF && F.started) h = `<div class="where">${L}에서 ${rs.duel ? (F.npc ? '수비대와 대결 중' : '대결 중') : '도전 중'}</div><p class="sub">${rs.duel && !F.npc ? `상대: ${JR.esc(JR.groupName(setup, other))} · ` : ''}<b data-el="${F.startedAt}"></b> 지남</p>`;
-      else if (inF && rs.duel && other < 0) h = `<div class="where">${L} · 대결 상대 기다리는 중</div><p class="sub">다른 팀 조가 오면 대결합니다. ${now < F.since + st.cfg.duelWaitSec * 1000 ? `<b data-cd="${F.since + st.cfg.duelWaitSec * 1000}"></b> 뒤에는 수비대와 대결할 수 있습니다.` : '이제 담당자가 수비대와 대결을 시작할 수 있습니다.'}</p><button data-act="cancel">입장 취소</button>`;
+      else if (inF && rs.duel && other < 0) { const df = rs.def, ready = st.npcReadyAt(g.loc); const dtxt = df ? (df.status === 'ask' ? `${JR.esc(JR.TEAMS[rs.owner].name)} 팀에 방어 요청을 보냈습니다. ` : df.status === 'coming' ? `${JR.esc(JR.groupName(setup, df.by))}가 방어하러 오는 중입니다 (<b data-cd="${df.until}"></b>). ` : df.status === 'declined' ? '방어 팀이 포기했습니다. ' : '방어 팀이 오지 않았습니다. ') : ''; h = `<div class="where">${L} · 대결 상대 기다리는 중</div><p class="sub">${dtxt}다른 팀 조가 오면 대결합니다. ${ready === Infinity ? '' : now < ready ? `<b data-cd="${ready}"></b> 뒤에는 수비대와 대결할 수 있습니다.` : '이제 담당자가 수비대와 대결을 시작할 수 있습니다.'}</p><button data-act="cancel">입장 취소</button>`; }
       else if (inF && rs.duel) h = `<div class="where">${L} · 대결 준비</div><p class="sub">상대: ${JR.esc(JR.groupName(setup, other))}. 담당자가 시작을 누르면 대결합니다.</p><button data-act="cancel">입장 취소</button>`;
       else if (inF) h = `<div class="where">${L} · 시작 대기</div><p class="sub">담당자에게 가세요. <b data-cd="${F.since + st.cfg.enterSec * 1000}"></b> 안에 시작하지 않으면 자동 취소됩니다.</p><button data-act="cancel">입장 취소</button>`;
       else h = `<div class="where">${L} 대기 ${rs.queue.indexOf(me) + 1}번째</div><p class="sub">앞 조가 성공하면 보호막 때문에 광장으로 돌아갈 수 있습니다.</p><button data-act="cancel">대기 취소</button>`;

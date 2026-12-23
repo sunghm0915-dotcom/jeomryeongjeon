@@ -6,7 +6,7 @@
 <title>점령전 · 관리자</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=7">
+<link rel="stylesheet" href="css/app.css?v=8">
 <style>
 .wrap{max-width:1280px;margin:0 auto;padding:16px 18px 60px;display:grid;gap:16px}
 .top{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
@@ -126,9 +126,9 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
   </div>
 </div>
 
-<script src="js/config.js?v=7"></script>
-<script src="js/core.js?v=7"></script>
-<script src="js/store.js?v=7"></script>
+<script src="js/config.js?v=8"></script>
+<script src="js/core.js?v=8"></script>
+<script src="js/store.js?v=8"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id), C = window.JR_CONFIG, S = JR.Store, esc = JR.esc;
@@ -298,10 +298,12 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
       const free = c.filter(r => !st.rooms[r].front || (st.rooms[r].duel && st.rooms[r].front.g2 < 0)), pool = free.length && Math.random() < .8 ? free : c;
       S.push({ type: 'ENTER', roomId: pool[Math.floor(Math.random() * pool.length)], groupId: g.i, teamId: g.team, by: 'bot' }); recalc();
     }
+    st.groups.forEach(g => { const asks = st.defenseAsks(g.i); if (asks.length && Math.random() < .2) S.push({ type: Math.random() < .6 ? 'DEF_ACCEPT' : 'DEF_DECLINE', roomId: asks[0], groupId: g.i, teamId: g.team, by: 'bot' }); });
+    recalc();
     st.rooms.forEach((rs, r) => {
       const f = rs.front; if (!f) return;
       if (!f.started) {
-        if (rs.duel && f.g2 < 0) { if (now - f.since > st.cfg.duelWaitSec * 1000 && Math.random() < .3) S.push({ type: 'START', roomId: r, groupId: f.g, npc: true, by: 'bot' }); }
+        if (rs.duel && f.g2 < 0) { if (now >= st.npcReadyAt(r) && Math.random() < .3) S.push({ type: 'START', roomId: r, groupId: f.g, npc: true, by: 'bot' }); }
         else if (now - Math.max(f.since, f.since2 || 0) > 3000 && Math.random() < .3) S.push({ type: 'START', roomId: r, groupId: f.g, by: 'bot' });
       } else if (now - f.startedAt > 12000 && Math.random() < .15) {
         if (rs.duel && !f.npc) { const w = Math.random() < .5 ? f.g : f.g2; S.push({ type: 'DUEL_WIN', roomId: r, groupId: w, teamId: JR.teamOf(setup, w), by: 'bot' }); }
@@ -347,6 +349,8 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
       if (f) {
         const two = f.g2 >= 0 ? ` vs ${f.g2 + 1}조` : '';
         nowTxt = f.started ? `${f.g + 1}조${two} ${f.npc ? '수비대와 대결' : rs.duel ? '대결 중' : '도전 중'} <span data-el="${f.startedAt}"></span>` : `${f.g + 1}조${two} ${rs.duel && f.g2 < 0 ? '상대 기다림' : '시작 대기'}`;
+        const df = rs.def;
+        if (df) nowTxt += ' · 🛡 ' + (df.status === 'ask' ? '방어 요청 중' : df.status === 'coming' ? `${df.by + 1}조 방어하러 오는 중 <span data-cd="${df.until}"></span>` : df.status === 'declined' ? '방어 포기' : '방어 미도착');
       }
       return `<tr><td><b>${esc(JR.landName(setup, r))}</b>${rs.duel ? ' <span class="tag duel">⚔</span>' : ''} <span class="sub">${esc(setup.people[r])} · ${esc(setup.rooms[r])}</span></td>
 <td>${rs.owner >= 0 ? `<span class="sw" style="background:${JR.TEAMS[rs.owner].color}"></span> ${rs.by + 1}조` : '-'}</td>

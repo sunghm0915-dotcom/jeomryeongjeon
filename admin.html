@@ -6,7 +6,7 @@
 <title>점령전 · 관리자</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=6">
+<link rel="stylesheet" href="css/app.css?v=7">
 <style>
 .wrap{max-width:1280px;margin:0 auto;padding:16px 18px 60px;display:grid;gap:16px}
 .top{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
@@ -15,8 +15,11 @@
 #tm{font:400 44px/1 "Do Hyeon";color:var(--gold)}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
 .form label{display:grid;gap:4px;font-size:13px;color:var(--sub)}
-.ppl{display:grid;grid-template-columns:2.2em minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center}
-.ppl textarea{grid-column:2/4;min-height:52px;font-size:14px}
+.ppl{display:grid;grid-template-columns:2.2em minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 7.5em;gap:6px 8px;align-items:center}
+.ppl textarea{grid-column:2/6;min-height:52px;font-size:14px}
+.ppl .hd{font-size:12px;color:var(--sub)}
+.rules input{width:100%;min-height:36px}
+.rules td{padding:4px 6px}
 .log{max-height:460px;overflow:auto}
 .log td{font-size:13px}
 .mode{font-size:13px}
@@ -50,6 +53,7 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
     <p class="sub">팀 수, 조 수, 방(인물) 수를 고르고 만드세요. 인물 이름과 방 이름은 만든 뒤에 바꿀 수 있습니다.</p>
     <div class="row"><label>팀 수 <select id="nsT"><option>2</option><option>3</option><option selected>4</option></select></label>
       <label>팀마다 조 수 <select id="nsG"><option>1</option><option>2</option><option selected>3</option><option>4</option></select></label>
+      <label>진행 방식 <select id="nsM"><option value="A">A안 · 기존</option><option value="B">B안 · 스토리형</option></select></label>
       <label>방(인물) 수 <select id="nsR"><option>5</option><option>6</option><option>7</option><option>8</option><option selected>9</option><option>10</option><option>11</option><option>12</option></select></label>
       <button class="gold" id="nsGo">설정 만들기</button></div>
   </section>
@@ -61,9 +65,10 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
       <span class="pill" id="phase"></span>
       <span class="grow"></span>
       <button class="gold" id="bStart"></button>
-      <button class="bad" id="bEnd">타임 종료</button>
+      <button class="bad" id="bEnd">라운드 종료</button>
     </div>
     <p class="sub" id="hint" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:8px"><span class="sub" id="ruleNow"></span><span class="grow"></span><button id="bReveal" hidden></button></div>
   </section>
 
   <div class="grid2">
@@ -89,10 +94,16 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
   </section>
 
   <section class="card"><h3>행사 설정 · 인물과 방</h3>
-    <p class="sub">인물 이름, 방 이름, 인물 소개(조 앱의 인물 카드)를 고칩니다. 팀·조·방 수는 첫 타임 전에만 바꾸세요. 방 수를 줄이면 뒤쪽 방이 빠집니다(다시 늘리면 원래 값이 아니라 기본값으로 채워집니다).</p>
+    <p class="sub">진행 방식, 라운드 규칙, 지도 모양, 방별 인물·영토 이름·방 이름·방식(단독/대결)·인물 소개를 고칩니다. 팀·조·방 수와 지도 모양은 첫 라운드 전에만 바꾸세요. 방 수를 줄이면 뒤쪽 방이 빠집니다.</p>
     <div class="row" style="margin-bottom:10px"><label>팀 수 <select id="sT"><option>2</option><option>3</option><option>4</option></select></label>
       <label>팀마다 조 수 <select id="sG"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      <label>진행 방식 <select id="sM"><option value="A">A안 · 기존</option><option value="B">B안 · 스토리형</option><option value="custom">직접 정하기</option></select></label>
+      <label>지도 모양 <select id="sL"><option value="ring">둥근 지도 (가운데 광장)</option><option value="grid">3×3 격자 (방 9개 · 빙고용)</option></select></label>
       <label>방(인물) 수 <select id="sR"><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label></div>
+    <h3 style="margin-top:12px">라운드 규칙</h3>
+    <p class="sub">진행 방식을 고르면 채워집니다. 칸을 고치면 '직접 정하기'가 됩니다. 연결 보너스는 3×3 격자 지도에서만 계산됩니다. '숨김'은 본부가 공개 버튼을 누르거나 그 라운드가 시작될 때까지 지도·조 앱에 규칙을 보여 주지 않습니다.</p>
+    <table class="rules" id="rules"></table>
+    <div class="row" style="margin:12px 0 6px"><h3 style="margin:0">방별 설정</h3><span class="grow"></span><button class="sm" id="fillB">기획안 B 예시 인물·영토 채우기</button></div>
     <div class="ppl" id="ppl"></div>
     <div class="row" style="margin-top:10px"><button class="gold" id="setupGo">행사 설정 저장</button><button id="setupReset">되돌리기 (저장 전 값)</button></div>
   </section>
@@ -104,7 +115,7 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
   </section>
 
   <section class="card"><h3>테스트</h3>
-    <div class="row"><button id="bot">가짜 조 자동 진행 켜기</button><span class="sub" id="botMsg">'테스트' 행사에서만 켤 수 있습니다. 이 관리자 탭이 열려 있는 동안 12조가 알아서 입장·도전합니다.</span></div>
+    <div class="row"><button id="bot">가짜 조 자동 진행 켜기</button><span class="sub" id="botMsg">'테스트' 행사에서만 켤 수 있습니다. 이 관리자 탭이 열려 있는 동안 조들이 알아서 입장·도전·대결합니다.</span></div>
     <div class="row" style="margin-top:10px"><button class="bad" id="wipe">이 행사 기록 모두 지우기</button><span class="sub">리허설 뒤 실제 행사 전에 씁니다. 행사 이름을 입력해야 지워집니다.</span></div>
   </section>
   <section class="card"><h3>비밀번호 지문 만들기</h3>
@@ -115,9 +126,9 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
   </div>
 </div>
 
-<script src="js/config.js?v=6"></script>
-<script src="js/core.js?v=6"></script>
-<script src="js/store.js?v=6"></script>
+<script src="js/config.js?v=7"></script>
+<script src="js/core.js?v=7"></script>
+<script src="js/store.js?v=7"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id), C = window.JR_CONFIG, S = JR.Store, esc = JR.esc;
@@ -142,7 +153,7 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
     onEvents: e => { events = e; recalc(); render(); },
     onStatus: on => $('conn').classList.toggle('on', on),
   });
-  $('nsGo').onclick = () => S.saveSetup(JR.makeSetup(+$('nsT').value, +$('nsG').value, null, +$('nsR').value));
+  $('nsGo').onclick = () => S.saveSetup(JR.makeSetup(+$('nsT').value, +$('nsG').value, { mode: $('nsM').value }, +$('nsR').value));
 
   const push = (type, extra) => { S.push({ type, by: 'admin', ...extra }); recalc(); render(); };
   function armOk(k, btn) {
@@ -151,9 +162,10 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
   }
   const isA = k => armed && armed.k === k && Date.now() < armed.until;
 
-  // 타임 시작 · 종료
+  // 라운드 시작 · 종료 · 규칙 공개
   $('bStart').onclick = () => { if (armOk('start')) push('ROUND_START'); };
   $('bEnd').onclick = () => { if (armOk('end')) push('ROUND_END'); };
+  $('bReveal').onclick = () => { if (armOk('reveal')) push('REVEAL', { round: st.round + 1 }); };
 
   // 설정값
   const cfgForm = () => { $('cfgForm').innerHTML = JR.CFG_INFO.map(([k, l, u]) => `<label>${l} (${u})<input type="number" min="0" id="cf_${k}" value="${st ? st.cfg[k] : JR.DEF_CFG[k]}"></label>`).join(''); };
@@ -167,40 +179,78 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
   // 화면의 입력칸에 적힌 값(아직 저장 전)을 읽습니다. 칸이 없으면 저장된 값.
   const formRow = r => ({
     p: $('pp' + r) ? $('pp' + r).value : setup.people[r],
+    pl: $('pl' + r) ? $('pl' + r).value : JR.place(setup, r),
     m: $('rm' + r) ? $('rm' + r).value : setup.rooms[r],
+    t: $('ty' + r) ? $('ty' + r).value : (setup.types || [])[r] || 'solo',
     b: $('bi' + r) ? $('bi' + r).value : JR.bio(setup, r),
   });
   function drawRows(n, keepTyped) {
+    const N0 = JR.nRooms(setup);
     const rows = [...Array(n)].map((_, r) => {
-      const v = keepTyped && $('pp' + r) ? formRow(r) : r < JR.nRooms(setup)
-        ? { p: setup.people[r], m: setup.rooms[r], b: JR.bio(setup, r) }
-        : { p: JR.DEFAULT_PEOPLE[r] || '', m: JR.DEFAULT_ROOMS[r] || '', b: JR.BIOS[JR.DEFAULT_PEOPLE[r]] || '' };
-      return `<b>${r + 1}</b><input id="pp${r}" value="${esc(v.p)}" aria-label="${r + 1}번 인물"><input id="rm${r}" value="${esc(v.m)}" aria-label="${r + 1}번 방 이름"><textarea id="bi${r}" aria-label="${r + 1}번 인물 소개">${esc(v.b)}</textarea>`;
+      const v = keepTyped && $('pp' + r) ? formRow(r) : r < N0
+        ? { p: setup.people[r], pl: JR.place(setup, r), m: setup.rooms[r], t: (setup.types || [])[r] || JR.defaultType(n, r), b: JR.bio(setup, r) }
+        : { p: JR.DEFAULT_PEOPLE[r] || '', pl: '', m: JR.DEFAULT_ROOMS[r] || '', t: JR.defaultType(n, r), b: JR.BIOS[JR.DEFAULT_PEOPLE[r]] || '' };
+      return `<b>${r + 1}</b><input id="pp${r}" value="${esc(v.p)}" placeholder="인물" aria-label="${r + 1}번 인물"><input id="pl${r}" value="${esc(v.pl)}" placeholder="영토 이름 (비우면 '인물의 땅')" aria-label="${r + 1}번 영토 이름"><input id="rm${r}" value="${esc(v.m)}" placeholder="방 이름" aria-label="${r + 1}번 방 이름"><select id="ty${r}" aria-label="${r + 1}번 방식"><option value="solo" ${v.t !== 'duel' ? 'selected' : ''}>단독 미션</option><option value="duel" ${v.t === 'duel' ? 'selected' : ''}>⚔ 대결</option></select><textarea id="bi${r}" aria-label="${r + 1}번 인물 소개" placeholder="인물 소개 (조 앱 인물 카드)">${esc(v.b)}</textarea>`;
     });
-    $('ppl').innerHTML = rows.join('');
+    $('ppl').innerHTML = '<span></span><span class="hd">인물</span><span class="hd">영토 이름</span><span class="hd">방 이름</span><span class="hd">방식</span>' + rows.join('');
   }
+  // 라운드 규칙 표
+  let rulesDraft = null;
+  function drawRules() {
+    const n = Math.max(rulesDraft.length, st ? st.cfg.rounds : 3);
+    $('rules').innerHTML = '<tr><th>라운드</th><th>이름</th><th>시작할 때 영토</th><th>영토당 점수</th><th>연결 보너스 (줄당)</th><th>숨김</th></tr>' + [...Array(n)].map((_, i) => {
+      const x = rulesDraft[i] || { name: `${i + 1}라운드`, keep: false, pts: 100, bingo: 0, secret: false };
+      return `<tr><td>${i + 1}</td><td><input data-ru="${i}" data-k="name" value="${esc(x.name)}"></td>
+<td><select data-ru="${i}" data-k="keep" ${i === 0 ? 'disabled' : ''}><option value="0" ${!x.keep ? 'selected' : ''}>${i === 0 ? '빈 땅에서 시작' : '초기화'}</option><option value="1" ${x.keep && i > 0 ? 'selected' : ''}>지난 라운드 유지</option></select></td>
+<td><input type="number" min="0" data-ru="${i}" data-k="pts" value="${x.pts}"></td><td><input type="number" min="0" data-ru="${i}" data-k="bingo" value="${x.bingo}"></td>
+<td><input type="checkbox" data-ru="${i}" data-k="secret" ${x.secret ? 'checked' : ''} style="min-height:20px;width:20px"></td></tr>`;
+    }).join('') + (st && st.cfg.rounds !== rulesDraft.length ? `<tr><td colspan="6" class="sub">라운드 수(설정값)는 ${st.cfg.rounds}번입니다. 표는 ${rulesDraft.length}줄입니다. 남는 줄은 쓰이지 않고, 모자란 라운드는 기본값(초기화 · 100점)입니다.</td></tr>` : '');
+  }
+  $('rules').addEventListener('input', e => {
+    const el = e.target.closest('[data-ru]'); if (!el) return;
+    const i = +el.dataset.ru, k = el.dataset.k;
+    while (rulesDraft.length <= i) rulesDraft.push({ name: `${rulesDraft.length + 1}라운드`, keep: false, pts: 100, bingo: 0, secret: false });
+    rulesDraft[i][k] = k === 'name' ? el.value : k === 'keep' ? el.value === '1' : k === 'secret' ? el.checked : +el.value;
+    $('sM').value = 'custom';
+  });
+  $('sM').onchange = () => {
+    const P = JR.PRESETS[$('sM').value]; if (!P) return;
+    rulesDraft = P.rules.map(x => ({ ...x })); drawRules();
+    if (+$('sR').value === 9 || P.layout === 'ring') $('sL').value = P.layout;
+  };
+  $('fillB').onclick = () => {
+    const ppl = ['모세', '다윗', '다니엘', '베드로', '느헤미야', '바울', '노아', '요나', '여호수아'];
+    if (!confirm('인물 9명과 영토 이름을 기획안 B안 예시로 채웁니다. 방 이름은 그대로 둡니다. 저장은 따로 눌러야 합니다.')) return;
+    $('sR').value = 9; drawRows(9, true);
+    ppl.forEach((p, r) => { $('pp' + r).value = p; $('pl' + r).value = JR.PLACES[p] || ''; $('bi' + r).value = JR.BIOS[p] || ''; });
+  };
   function fillSetupForm(force) {
-    if (!force && document.activeElement && ($('ppl').contains(document.activeElement) || document.activeElement === $('sR'))) return;
+    const sec = $('setupGo').closest('section');
+    if (!force && document.activeElement && sec.contains(document.activeElement)) return;
     $('sT').value = setup.teams; $('sG').value = setup.groupsPerTeam; $('sR').value = JR.nRooms(setup);
+    $('sM').value = setup.mode || 'A'; $('sL').value = setup.layout || 'ring';
+    rulesDraft = (setup.rules || JR.PRESETS.A.rules).map(x => ({ ...x }));
+    drawRules();
     drawRows(JR.nRooms(setup), false);
   }
   $('sR').onchange = () => drawRows(+$('sR').value, true);
   $('setupReset').onclick = () => fillSetupForm(true);
   $('setupGo').onclick = async () => {
-    const T = +$('sT').value, GP = +$('sG').value, NR = +$('sR').value;
-    const shape = T !== setup.teams || GP !== setup.groupsPerTeam || NR !== JR.nRooms(setup);
-    if (shape && st.round > 0 && !confirm('이미 타임을 진행한 행사입니다. 팀·조·방 수를 바꾸면 기록 계산이 어긋납니다. 그래도 바꿀까요?')) return;
+    const T = +$('sT').value, GP = +$('sG').value, NR = +$('sR').value, layout = $('sL').value;
+    if (layout === 'grid' && NR !== 9) return alert('3×3 격자 지도는 방이 9개일 때만 쓸 수 있습니다. 방 수를 9로 하거나 둥근 지도를 고르세요.');
+    const shape = T !== setup.teams || GP !== setup.groupsPerTeam || NR !== JR.nRooms(setup) || layout !== (setup.layout || 'ring');
+    if (shape && st.round > 0 && !confirm('이미 라운드를 진행한 행사입니다. 팀·조·방 수나 지도 모양을 바꾸면 기록 계산이 어긋납니다. 그래도 바꿀까요?')) return;
     if (NR < JR.nRooms(setup) && !confirm(`방을 ${JR.nRooms(setup)}개에서 ${NR}개로 줄입니다. ${NR + 1}번부터 뒤쪽 방(인물·방 이름·링크·PIN)이 빠집니다. 계속할까요?`)) return;
-    const people = [], rooms = [], bios = [];
+    const people = [], places = [], rooms = [], types = [], bios = [];
     for (let r = 0; r < NR; r++) {
       const v = formRow(r), old = r < JR.nRooms(setup) ? setup.people[r] : null;
       people.push(v.p.trim() || old || JR.DEFAULT_PEOPLE[r] || `인물 ${r + 1}`);
-      rooms.push(v.m.trim());
+      places.push(v.pl.trim()); rooms.push(v.m.trim()); types.push(v.t === 'duel' ? 'duel' : 'solo');
       let b = v.b.trim();
       if (people[r] !== old && (b === (old != null ? JR.bio(setup, r) : '') || !b)) b = JR.BIOS[people[r]] || b;
       bios.push(b);
     }
-    await S.saveSetup(JR.makeSetup(T, GP, { ...setup, people, rooms, bios }, NR));
+    await S.saveSetup(JR.makeSetup(T, GP, { ...setup, people, places, rooms, types, bios, mode: $('sM').value, layout, rules: rulesDraft.map(x => ({ ...x })) }, NR));
     fillSetupForm(true);
     alert('저장했습니다.');
   };
@@ -243,15 +293,20 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
     const now = S.now();
     for (const g of st.groups) {
       if (g.loc >= 0 || Math.random() > 0.12) continue;
-      const c = st.rooms.map((rs, r) => r).filter(r => !st.check(g.i, r, now) && !(st.rooms[r].front && st.rooms[r].queue.length >= st.cfg.queueMax));
+      const c = st.rooms.map((rs, r) => r).filter(r => !st.canEnter(g.i, r, now));
       if (!c.length) continue;
-      const free = c.filter(r => !st.rooms[r].front), pool = free.length && Math.random() < .8 ? free : c;
+      const free = c.filter(r => !st.rooms[r].front || (st.rooms[r].duel && st.rooms[r].front.g2 < 0)), pool = free.length && Math.random() < .8 ? free : c;
       S.push({ type: 'ENTER', roomId: pool[Math.floor(Math.random() * pool.length)], groupId: g.i, teamId: g.team, by: 'bot' }); recalc();
     }
     st.rooms.forEach((rs, r) => {
-      if (!rs.front) return;
-      if (!rs.front.started && now - rs.front.since > 3000 && Math.random() < .3) S.push({ type: 'START', roomId: r, groupId: rs.front.g, by: 'bot' });
-      else if (rs.front.started && now - rs.front.startedAt > 12000 && Math.random() < .15) S.push({ type: Math.random() < .6 ? 'SUCCESS' : 'FAIL', roomId: r, groupId: rs.front.g, teamId: JR.teamOf(setup, rs.front.g), by: 'bot' });
+      const f = rs.front; if (!f) return;
+      if (!f.started) {
+        if (rs.duel && f.g2 < 0) { if (now - f.since > st.cfg.duelWaitSec * 1000 && Math.random() < .3) S.push({ type: 'START', roomId: r, groupId: f.g, npc: true, by: 'bot' }); }
+        else if (now - Math.max(f.since, f.since2 || 0) > 3000 && Math.random() < .3) S.push({ type: 'START', roomId: r, groupId: f.g, by: 'bot' });
+      } else if (now - f.startedAt > 12000 && Math.random() < .15) {
+        if (rs.duel && !f.npc) { const w = Math.random() < .5 ? f.g : f.g2; S.push({ type: 'DUEL_WIN', roomId: r, groupId: w, teamId: JR.teamOf(setup, w), by: 'bot' }); }
+        else S.push({ type: Math.random() < .6 ? 'SUCCESS' : 'FAIL', roomId: r, groupId: f.g, teamId: JR.teamOf(setup, f.g), by: 'bot' });
+      }
     });
     recalc(); render();
   }, 1000);
@@ -269,36 +324,49 @@ code{background:#0f1b2a;padding:1px 6px;border-radius:5px;font-size:13px;word-br
   function render() {
     if (!st) return;
     const now = S.now(), run = st.phase === 'running';
-    $('rnd').textContent = `${Math.max(1, st.round)}타임 / ${st.cfg.rounds}`;
-    $('phase').textContent = { idle: '시작 전', running: '진행 중', ended: '정산 중', final: '모든 타임 종료' }[st.phase];
+    $('rnd').textContent = `${JR.roundTitle(setup, Math.max(1, st.round))} · ${Math.max(1, st.round)} / ${st.cfg.rounds}`;
+    $('phase').textContent = { idle: '시작 전', running: '진행 중', ended: '정산 중', final: '모든 라운드 종료' }[st.phase];
+    const nx = st.round + 1, nxRule = nx <= st.cfg.rounds ? JR.ruleOf(setup, nx) : null;
+    $('bReveal').hidden = run || !nxRule || !nxRule.secret || st.revealed.has(nx);
+    $('bReveal').textContent = isA('reveal') ? '한 번 더 누르면 공개' : `${nx}라운드 규칙 공개 (지도·조 앱)`;
+    $('bReveal').classList.toggle('armed', isA('reveal'));
+    $('ruleNow').textContent = (run ? `지금: ${JR.roundTitle(setup, st.round)} · ${JR.ruleLines(setup, st.round).join(' · ')}` : nxRule ? `다음: ${JR.roundTitle(setup, nx)} · ${JR.ruleLines(setup, nx).join(' · ')}${nxRule.secret ? (st.revealed.has(nx) ? ' (공개됨)' : ' (아직 숨김)') : ''}` : '');
     $('bStart').hidden = run || st.phase === 'final';
-    $('bStart').textContent = isA('start') ? '한 번 더 누르면 시작' : `${st.round + 1}타임 시작`;
+    $('bStart').textContent = isA('start') ? '한 번 더 누르면 시작' : `${JR.roundTitle(setup, st.round + 1)} 시작`;
     $('bStart').classList.toggle('armed', isA('start'));
     $('bEnd').hidden = !run;
-    $('bEnd').textContent = isA('end') ? '한 번 더 누르면 종료' : '타임 종료';
+    $('bEnd').textContent = isA('end') ? '한 번 더 누르면 종료' : '라운드 종료';
     $('bEnd').classList.toggle('armed', isA('end'));
-    $('hint').textContent = run ? '시간이 다 되면 자동으로 끝납니다. 종료 순간 진행 중이던 도전은 무효입니다.' : st.phase === 'final' ? '최종 결과가 메인 지도에 떠 있습니다.' : '시작 전에 "종료 신호 전에 판정 난 것만 인정"을 공지하세요.';
-    const ck = JSON.stringify(st.cfg); if (ck !== cfgKey && !$('cfgForm').contains(document.activeElement)) { cfgKey = ck; cfgForm(); }
+    $('hint').textContent = run ? '시간이 다 되면 자동으로 끝납니다. 종료 순간 진행 중이던 도전은 무효입니다.' : st.phase === 'final' ? '최종 결과가 메인 지도에 떠 있습니다.' : '시작 전에 "종료 신호 전에 판정 난 것만 인정"을 공지하세요. 숨긴 규칙은 공개 버튼으로 먼저 보여 줄 수 있습니다.';
+    const ck = JSON.stringify(st.cfg); if (ck !== cfgKey && !$('cfgForm').contains(document.activeElement)) { cfgKey = ck; cfgForm(); if (rulesDraft && !$('rules').contains(document.activeElement)) drawRules(); }
     // 땅
     $('roomsTitle').textContent = `땅 ${JR.nRooms(setup)}개`;
     JR.setHTML($('rooms'), '<table><tr><th>땅</th><th>주인</th><th>보호</th><th>지금</th><th>대기</th><th></th></tr>' + st.rooms.map((rs, r) => {
       const f = rs.front;
-      return `<tr><td><b>${esc(setup.people[r])}</b> <span class="sub">${esc(setup.rooms[r])}</span></td>
+      let nowTxt = '';
+      if (f) {
+        const two = f.g2 >= 0 ? ` vs ${f.g2 + 1}조` : '';
+        nowTxt = f.started ? `${f.g + 1}조${two} ${f.npc ? '수비대와 대결' : rs.duel ? '대결 중' : '도전 중'} <span data-el="${f.startedAt}"></span>` : `${f.g + 1}조${two} ${rs.duel && f.g2 < 0 ? '상대 기다림' : '시작 대기'}`;
+      }
+      return `<tr><td><b>${esc(JR.landName(setup, r))}</b>${rs.duel ? ' <span class="tag duel">⚔</span>' : ''} <span class="sub">${esc(setup.people[r])} · ${esc(setup.rooms[r])}</span></td>
 <td>${rs.owner >= 0 ? `<span class="sw" style="background:${JR.TEAMS[rs.owner].color}"></span> ${rs.by + 1}조` : '-'}</td>
 <td>${run && rs.shield > now ? `<span data-cd="${rs.shield}"></span>` : ''}</td>
-<td>${f ? `${f.g + 1}조 ${f.started ? '도전 중 <span data-el="' + f.startedAt + '"></span>' : '시작 대기'}` : ''}</td>
+<td>${nowTxt}</td>
 <td>${rs.queue.map(g => g + 1 + '조').join(', ')}</td>
 <td>${f ? `<button class="sm ${isA('v' + r) ? 'armed bad' : ''}" data-act="void" data-r="${r}">${isA('v' + r) ? '한 번 더' : '무효'}</button>` : ''}</td></tr>`;
     }).join('') + '</table>');
     // 조
-    JR.setHTML($('groups'), '<table><tr><th>조</th><th>위치</th><th>점령</th><th>도전</th></tr>' + st.groups.map(g => {
-      const w = g.loc < 0 ? '광장' : JR.landName(setup, g.loc) + (st.rooms[g.loc].front && st.rooms[g.loc].front.g === g.i ? (st.rooms[g.loc].front.started ? ' · 도전 중' : ' · 시작 대기') : ' · 대기');
-      return `<tr><td>${esc(JR.groupName(setup, g.i))}</td><td>${esc(w)}</td><td>${g.caps}</td><td>${g.tries}</td></tr>`;
+    JR.setHTML($('groups'), '<table><tr><th>조</th><th>위치</th><th>점령</th><th>도전</th><th>인물</th></tr>' + st.groups.map(g => {
+      const w = g.loc < 0 ? '광장' : JR.landName(setup, g.loc) + (st.inFront(st.rooms[g.loc], g.i) ? (st.rooms[g.loc].front.started ? ' · 도전 중' : ' · 시작 대기') : ' · 대기');
+      return `<tr><td>${esc(JR.groupName(setup, g.i))}</td><td>${esc(w)}</td><td>${g.caps}</td><td>${g.tries}</td><td>${g.got.length}</td></tr>`;
     }).join('') + '</table>');
     // 점수
-    const cur = st.rooms.reduce((a, rs) => { if (rs.owner >= 0) a[rs.owner]++; return a; }, Array(setup.teams).fill(0));
-    JR.setHTML($('scores'), `<table><tr><th>팀</th>${st.history.map(h => `<th>${h.round}타임</th>`).join('')}${run ? `<th>지금 땅 (${st.round}타임)</th>` : ''}<th>합계</th><th>이번 타임 성공</th></tr>` +
-      [...Array(setup.teams)].map((_, i) => `<tr><td>${JR.teamLabel(i)}</td>${st.history.map(h => `<td>${h.cnt[i]}</td>`).join('')}${run ? `<td>${cur[i]}</td>` : ''}<td><b>${st.scores[i]}</b></td><td>${st.succ[i]}</td></tr>`).join('') + '</table>');
+    const ownersNow = st.rooms.map(rs => rs.owner), cur = Array(setup.teams).fill(0), curL = Array(setup.teams).fill(0);
+    ownersNow.forEach(o => { if (o >= 0) cur[o]++; });
+    if (st.rule.bingo > 0) JR.bingoLines(setup, ownersNow).forEach(L => { curL[ownersNow[L[0]]]++; });
+    const curPts = i => cur[i] * st.rule.pts + curL[i] * st.rule.bingo;
+    JR.setHTML($('scores'), `<table><tr><th>팀</th>${st.history.map(h => `<th>${h.round}R</th>`).join('')}${run ? `<th>지금 (${st.round}R 진행 중)</th>` : ''}<th>누적</th><th>이번 라운드 성공</th></tr>` +
+      [...Array(setup.teams)].map((_, i) => `<tr><td>${JR.teamLabel(i)}</td>${st.history.map(h => `<td>${h.pts[i]} <span class="sub">(${h.cnt[i]}땅${h.lines[i] ? '+' + h.lines[i] + '줄' : ''})</span></td>`).join('')}${run ? `<td>${curPts(i)} <span class="sub">(${cur[i]}땅${curL[i] ? '+' + curL[i] + '줄' : ''})</span></td>` : ''}<td><b>${st.scores[i]}</b></td><td>${st.succ[i]}</td></tr>`).join('') + '</table>');
     // 기록
     const byId = Object.fromEntries(st.sorted.map(e => [e.id, e]));
     const undoOf = {}; st.sorted.forEach(e => { if (e.type === 'UNDO' && !st.undone.has(e.id)) undoOf[e.target] = e.id; });

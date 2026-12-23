@@ -6,7 +6,7 @@
 <title>점령전 · 인쇄물</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=6">
+<link rel="stylesheet" href="css/app.css?v=7">
 <style>
 body{background:#fff;color:#16130e}
 .bar0{padding:14px 18px;background:#0b1420;color:#ece6d8;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -46,9 +46,9 @@ h2.sec{font-size:30px;margin:22px 18px 8px}
 <div id="sheets"></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="js/config.js?v=6"></script>
-<script src="js/core.js?v=6"></script>
-<script src="js/store.js?v=6"></script>
+<script src="js/config.js?v=7"></script>
+<script src="js/core.js?v=7"></script>
+<script src="js/store.js?v=7"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id), esc = JR.esc, S = JR.Store;
@@ -62,10 +62,10 @@ h2.sec{font-size:30px;margin:22px 18px 8px}
       const tm = JR.TEAMS[JR.teamOf(setup, g)];
       return `<div class="gc" style="border-color:${tm.color}">${JR.qrSVG(`${base}team.html?e=${e}&t=${t}`)}<div><h3 style="color:${tm.color}">${tm.sym} ${g + 1}조</h3><b>${tm.name} 팀</b><p>휴대폰 카메라로 찍으세요<br>조 코드: ${t}</p></div></div>`;
     }).join('');
-    $('staff').innerHTML = setup.people.map((p, r) => `<div class="sc">${JR.qrSVG(`${base}room.html?e=${e}&r=${r}&k=${setup.roomTokens[r]}`)}<div><h3>${esc(p)}의 땅</h3><div>${esc(setup.rooms[r])}</div><div class="pin">PIN ${setup.pins[r]}</div></div></div>`).join('');
-    $('sheets').innerHTML = setup.people.map((p, r) => `<div class="sheet"><h3>${esc(p)}의 땅 · ${esc(setup.rooms[r])} — 종이 기록표</h3>
+    $('staff').innerHTML = setup.people.map((p, r) => `<div class="sc">${JR.qrSVG(`${base}room.html?e=${e}&r=${r}&k=${setup.roomTokens[r]}`)}<div><h3>${esc(JR.landName(setup, r))}</h3><div>${JR.isDuel(setup, r) ? '⚔ 대결 · ' : ''}${esc(p)} · ${esc(setup.rooms[r])}</div><div class="pin">PIN ${setup.pins[r]}</div></div></div>`).join('');
+    $('sheets').innerHTML = setup.people.map((p, r) => `<div class="sheet"><h3>${esc(JR.landName(setup, r))} · ${esc(setup.rooms[r])} — 종이 기록표${JR.isDuel(setup, r) ? ' (대결: 조 칸에 두 조를 적고 이긴 조에 ○)' : ''}</h3>
 <p>시스템이 멈추면 여기에 적고, 실물 깃발을 꽂습니다. 시각은 시계 기준으로 적어 주세요.</p>
-<table><tr><th style="width:12%">타임</th><th style="width:16%">시각</th><th style="width:18%">조</th><th style="width:18%">결과 (성공/실패)</th><th>메모</th></tr>${'<tr><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(22)}</table></div>`).join('');
+<table><tr><th style="width:12%">라운드</th><th style="width:16%">시각</th><th style="width:18%">조</th><th style="width:18%">결과 (성공/실패)</th><th>메모</th></tr>${'<tr><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(22)}</table></div>`).join('');
   } });
 })();
 </script>

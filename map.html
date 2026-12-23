@@ -6,7 +6,7 @@
 <title>점령전 · 메인 지도</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=6">
+<link rel="stylesheet" href="css/app.css?v=7">
 <style>
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
 .mbar{display:flex;align-items:center;gap:20px;padding:10px 28px 6px}
@@ -21,7 +21,7 @@ body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
 #banner.show{transform:translate(-50%,0)}
 #banner:empty{display:none}
 #banner .sym{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:28px;flex:none}
-#msg{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(11,20,32,.85);border:1px solid var(--line);padding:10px 22px;border-radius:12px;font:400 26px "Do Hyeon"}
+#msg{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);max-width:92%;text-align:center;background:rgba(11,20,32,.85);border:1px solid var(--line);padding:10px 22px;border-radius:12px;font:400 26px "Do Hyeon"}
 .legend{display:flex;justify-content:center;gap:32px;padding:8px 8px 12px;font-size:19px}
 .mbar .pill{font-size:16px}
 </style>
@@ -43,34 +43,34 @@ body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
 <footer class="legend" id="legend"></footer>
 <div class="ov" id="ov"><div class="box" id="ovBox"></div></div>
 
-<script src="js/config.js?v=6"></script>
-<script src="js/core.js?v=6"></script>
-<script src="js/store.js?v=6"></script>
-<script src="js/mapview.js?v=6"></script>
+<script src="js/config.js?v=7"></script>
+<script src="js/core.js?v=7"></script>
+<script src="js/store.js?v=7"></script>
+<script src="js/mapview.js?v=7"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id);
   const S = JR.Store, eid = await S.resolveEvent();
   $('evName').textContent = JR.eventName(eid);
   let setup = null, events = [], st = null;
+  let banKey = '', banUntil = 0, ovKey = '';
   const mv = JR.MapView($('map'));
   const recalc = () => { if (setup) st = JR.compute(setup, events, S.now()); };
   S.open(eid, {
-    onSetup: s => { setup = s; recalc(); if (s) JR.setHTML($('legend'), JR.legendHTML(s)); },
+    onSetup: s => { setup = s; recalc(); ovKey = ''; if (s) JR.setHTML($('legend'), JR.legendHTML(s)); },
     onEvents: e => { events = e; recalc(); },
     onStatus: on => $('conn').classList.toggle('on', on),
   });
   setInterval(recalc, 500);
 
-  let banKey = '', banUntil = 0, ovKey = '';
   function hud(now) {
     const run = st.phase === 'running';
     const left = st.roundEndAt - now;
     $('tm').textContent = run ? JR.fmtMs(left) : '--:--';
     $('tm').classList.toggle('hurry', run && left < 60000);
-    $('rnd').textContent = `${Math.max(1, st.round)}타임 / ${st.cfg.rounds}`;
+    $('rnd').textContent = `${JR.roundTitle(setup, Math.max(1, st.round))} · ${Math.max(1, st.round)} / ${st.cfg.rounds}`;
     $('phase').textContent = { idle: '시작 전', running: '진행 중', ended: '정산', final: '최종 결과' }[st.phase];
-    const msg = st.phase === 'idle' ? '곧 1타임이 시작됩니다 · 종료 신호 전에 판정 난 도전만 인정됩니다' : '';
+    const msg = st.phase === 'idle' ? `곧 ${JR.roundTitle(setup, 1)}가 시작됩니다 · ${JR.ruleLines(setup, 1).join(' · ')} · 종료 신호 전에 판정 난 도전만 인정됩니다` : run ? JR.ruleLines(setup, st.round).slice(1).join(' · ') : '';
     $('msg').hidden = !msg; $('msg').textContent = msg;
     // 점령 알림 띠
     const f = st.feed[st.feed.length - 1];
@@ -84,12 +84,12 @@ body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
     }
     $('banner').classList.toggle('show', now < banUntil);
     // 정산 화면
-    const k2 = st.phase + st.round + st.history.length;
+    const k2 = st.phase + st.round + st.history.length + ':' + [...st.revealed].join(',');
     if (k2 !== ovKey) {
       ovKey = k2;
       const show = st.phase === 'ended' || st.phase === 'final';
       $('ov').classList.toggle('show', show);
-      if (show) $('ovBox').innerHTML = JR.settlementHTML(setup, st) + (st.phase === 'ended' ? '<p>본부에서 다음 타임을 시작하면 이 화면이 닫힙니다.</p>' : '');
+      if (show) $('ovBox').innerHTML = JR.settlementHTML(setup, st) + (st.phase === 'ended' ? '<p>본부에서 다음 라운드를 시작하면 이 화면이 닫힙니다.</p>' : '');
     }
   }
   function frame(ts) {

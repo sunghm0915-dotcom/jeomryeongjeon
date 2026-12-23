@@ -11,16 +11,30 @@ JR.TEAMS = [
 ];
 JR.N_ROOMS = 9;                     // 기본 방 개수
 JR.ROOMS_MIN = 5; JR.ROOMS_MAX = 12; // 행사 설정에서 고를 수 있는 범위
-JR.DEF_CFG = { roundSec: 900, rounds: 3, shieldSec: 120, coolSec: 180, enterSec: 120, queueMax: 3 };
+JR.DEF_CFG = { roundSec: 900, rounds: 3, shieldSec: 120, coolSec: 180, enterSec: 120, duelWaitSec: 120, queueMax: 3 };
 JR.CFG_INFO = [
-  ['roundSec', '타임 길이', '초'],
-  ['rounds', '타임 수', '번'],
+  ['roundSec', '라운드 길이', '초'],
+  ['rounds', '라운드 수', '번'],
   ['shieldSec', '점령 보호막', '초'],
   ['coolSec', '뺏긴 팀 재도전 제한', '초'],
   ['enterSec', '입장 후 시작 대기 한도', '초'],
+  ['duelWaitSec', '대결 상대 기다림 한도 (지나면 수비대와 대결)', '초'],
   ['queueMax', '대기열 최대', '조'],
 ];
-JR.DEFAULT_PEOPLE = ['모세', '노아', '다윗', '에스더', '다니엘', '요나', '느헤미야', '베드로', '바울', '욥', '삼손', '삭개오'];
+// 진행 방식 프리셋. 라운드마다: 이름, 지난 라운드 영토 유지(keep), 영토당 점수(pts), 연결 보너스(bingo, 줄당), 공개 전까지 숨김(secret)
+JR.PRESETS = {
+  A: { name: 'A안 · 기존 점령전', layout: 'ring', rules: [
+    { name: '1라운드', keep: false, pts: 100, bingo: 0, secret: false },
+    { name: '2라운드', keep: false, pts: 100, bingo: 0, secret: false },
+    { name: '3라운드', keep: false, pts: 100, bingo: 0, secret: false },
+  ] },
+  B: { name: 'B안 · 스토리형 점령전', layout: 'grid', rules: [
+    { name: '개척', keep: false, pts: 100, bingo: 0, secret: false },
+    { name: '확장', keep: true, pts: 100, bingo: 50, secret: true },
+    { name: '재건', keep: false, pts: 200, bingo: 50, secret: true },
+  ] },
+};
+JR.DEFAULT_PEOPLE = ['모세', '노아', '다윗', '에스더', '다니엘', '요나', '느헤미야', '베드로', '바울', '욥', '여호수아', '삭개오'];
 JR.DEFAULT_ROOMS = ['1층 101호', '1층 102호', '1층 소예배실', '2층 201호', '2층 202호', '2층 203호', '3층 301호', '3층 302호', '지하 친교실', '3층 303호', '지하 교육관', '지하 소예배실'];
 JR.BIOS = {
   '모세': '이집트에서 노예로 살던 이스라엘 백성을 이끌어 낸 지도자입니다. 하나님의 능력으로 홍해를 건넜습니다. (출애굽기 14장)',
@@ -34,11 +48,16 @@ JR.BIOS = {
   '바울': '교회를 박해하던 사람이 예수님을 만나 온 세상에 복음을 전하는 사도가 되었습니다. (사도행전 9장)',
   '욥': '모든 것을 잃는 고난 속에서도 하나님을 원망하지 않았습니다. (욥기 1~2장)',
   '삼손': '하나님이 주신 큰 힘을 가진 사사입니다. 마지막 순간 다시 하나님께 기도했습니다. (사사기 16장)',
+  '여호수아': '하나님의 말씀대로 여리고성을 일곱 날 동안 돌았고, 마지막 날 외침과 함께 성벽이 무너졌습니다. (여호수아 6장)',
   '삭개오': '예수님을 보려고 뽕나무에 올라간 세리입니다. 예수님을 만나 삶이 바뀌었습니다. (누가복음 19장)',
 };
 JR.PLAZA = { title: '승리', verse: '이사야 40:31' };
+// 영토 이름 예시 (기획안 B안). 영토 이름 칸이 비어 있을 때 'B안 예시 채우기'에 씁니다.
+JR.PLACES = { '모세': '홍해', '다윗': '엘라 골짜기', '다니엘': '다리오 왕궁', '베드로': '갈릴리 바다', '느헤미야': '예루살렘', '바울': '빌립보 감옥', '노아': '아라랏산', '요나': '니느웨', '여호수아': '여리고성', '에스더': '수산 궁', '욥': '우스 땅', '삭개오': '여리고 뽕나무', '삼손': '가사' };
 
 // ---------- 작은 도구 ----------
+// 받침에 맞는 조사: JR.josa('홍해', '을', '를') → '홍해를'
+JR.josa = (w, a, b) => { const c = String(w).trim().slice(-1).charCodeAt(0); const has = c >= 0xac00 && c <= 0xd7a3 ? (c - 0xac00) % 28 !== 0 : false; return w + (has ? a : b); };
 const fmt = JR.fmt = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 JR.fmtMs = ms => fmt(ms / 1000);
 JR.clock = ms => new Date(ms).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
@@ -91,17 +110,25 @@ JR.adminGate = function (gateEl, onOk) {
 // ---------- 행사 설정 ----------
 // nRooms를 주지 않으면 이전 설정의 방 개수(없으면 9)를 그대로 씁니다.
 // 방 개수를 바꾸면 앞쪽 방의 인물·방 이름·소개·링크·PIN은 그대로 두고, 늘어난 방만 새로 만듭니다.
+JR.defaultType = (NR, r) => (NR === 9 ? [1, 5, 6].includes(r) : r % 3 === 2) ? 'duel' : 'solo'; // 기본: 단독 6 + 대결 3 (격자에서 가로·세로마다 하나씩)
 JR.makeSetup = function (teams, gpt, prev, nRooms) {
   prev = prev || {};
   const NG = teams * gpt, old = prev.groupTokens || [];
   const NR = Math.min(JR.ROOMS_MAX, Math.max(JR.ROOMS_MIN, nRooms || JR.nRooms(prev)));
   const fit = (arr, make) => [...Array(NR)].map((_, r) => (arr && arr[r] != null && arr[r] !== '') ? arr[r] : make(r));
+  const fitRaw = (arr, make) => [...Array(NR)].map((_, r) => (arr && arr[r] != null) ? arr[r] : make(r));
   const people = fit(prev.people, r => JR.DEFAULT_PEOPLE[r] || `인물 ${r + 1}`);
+  const mode = prev.mode || 'A';
   return {
     teams, groupsPerTeam: gpt, nRooms: NR,
     people,
+    places: fitRaw(prev.places, () => ''),
     rooms: fit(prev.rooms, r => JR.DEFAULT_ROOMS[r] || `방 ${r + 1}`),
     bios: fit(prev.bios, r => JR.BIOS[people[r]] || ''),
+    types: fit(prev.types, r => JR.defaultType(NR, r)),
+    mode,
+    layout: prev.layout || (JR.PRESETS[mode] || JR.PRESETS.A).layout,
+    rules: (prev.rules || (JR.PRESETS[mode] || JR.PRESETS.A).rules).map(x => ({ ...x })),
     secret: prev.secret || JR.rid(16),
     roomTokens: fit(prev.roomTokens, () => JR.rid(8)),
     pins: fit(prev.pins, JR.pin4),
@@ -114,8 +141,29 @@ JR.nGroups = s => s.teams * s.groupsPerTeam;
 JR.teamOf = (s, g) => Math.floor(g / s.groupsPerTeam);
 JR.groupName = (s, g) => { const t = JR.TEAMS[JR.teamOf(s, g)]; return `${t.sym} ${t.name} ${g + 1}조`; };
 JR.teamLabel = t => `${JR.TEAMS[t].sym} ${JR.TEAMS[t].name}`;
-JR.landName = (s, r) => `${s.people[r]}의 땅`;
+JR.place = (s, r) => ((s.places && s.places[r]) || '').trim();
+// 영토 이름이 있으면 "홍해", 없으면 "모세의 땅"
+JR.landName = (s, r) => JR.place(s, r) || `${s.people[r]}의 땅`;
 JR.bio = (s, r) => (s.bios && s.bios[r]) || JR.BIOS[s.people[r]] || '';
+JR.isDuel = (s, r) => !!(s.types && s.types[r] === 'duel');
+JR.isGrid = s => s.layout === 'grid' && JR.nRooms(s) === 9;
+// 라운드 규칙 (round는 1부터)
+JR.ruleOf = (s, round) => {
+  const x = (s.rules && s.rules[round - 1]) || {};
+  return { name: x.name || `${round}라운드`, keep: !!x.keep && round > 1, pts: Number.isFinite(+x.pts) ? +x.pts : 100, bingo: Number.isFinite(+x.bingo) ? +x.bingo : 0, secret: !!x.secret };
+};
+JR.roundTitle = (s, round) => { const n = JR.ruleOf(s, round).name, d = `${round}라운드`; return n === d ? d : `${d} · ${n}`; };
+// 3×3 격자의 가로 3줄 + 세로 3줄 (방 번호 0~8, 왼쪽 위부터 오른쪽으로)
+JR.LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8]];
+JR.bingoLines = (s, owners) => JR.isGrid(s) ? JR.LINES.filter(L => owners[L[0]] >= 0 && L.every(r => owners[r] === owners[L[0]])) : [];
+// 규칙 설명 줄
+JR.ruleLines = (s, round) => {
+  const R = JR.ruleOf(s, round), o = [];
+  o.push(round === 1 ? '모든 영토가 빈 땅에서 시작' : R.keep ? '지난 라운드 영토 그대로 유지' : '모든 영토 초기화');
+  o.push(`영토당 ${R.pts}점`);
+  if (R.bingo > 0 && JR.isGrid(s)) o.push(`가로·세로 3칸 연결 시 줄당 +${R.bingo}점`);
+  return o;
+};
 
 // ---------- 동적 QR 코드 (30초마다 바뀌는 4자리) ----------
 function hash32(str) {
@@ -163,16 +211,21 @@ JR.compute = function (setup, events, now) {
   const undone = JR.undoneSet(sorted);
   const S = {
     cfg: { ...JR.DEF_CFG }, phase: 'idle', round: 0, roundStart: 0, endAt: 0,
-    rooms: [...Array(NR)].map(() => ({ owner: -1, by: -1, shield: 0, capAt: 0, front: null, queue: [], lost: [] })),
-    groups: [...Array(NG)].map((_, i) => ({ i, team: Math.floor(i / GP), loc: -1, caps: 0, tries: 0, notice: null })),
+    rooms: [...Array(NR)].map((_, r) => ({ duel: JR.isDuel(setup, r), owner: -1, by: -1, shield: 0, capAt: 0, front: null, queue: [], lost: [] })),
+    groups: [...Array(NG)].map((_, i) => ({ i, team: Math.floor(i / GP), loc: -1, caps: 0, tries: 0, got: [], notice: null })),
     cool: {}, scores: Array(T).fill(0), succ: Array(T).fill(0), history: [], feed: [], res: {}, undone, sorted,
+    revealed: new Set(),
   };
   const R = S.rooms, G = S.groups, P = r => JR.landName(setup, r);
+  const TN = t => JR.TEAMS[t].name;
 
+  // front = { g, g2, since, since2, started, startedAt, npc }
+  //   단독 방: g 한 조만. 대결 방: g와 g2(다른 팀). g2가 없으면 기다림 한도 뒤 수비대(npc)와 대결 가능
+  const inFront = (rm, gi) => !!rm.front && (rm.front.g === gi || rm.front.g2 === gi);
   const coolUntil = (t, r) => S.cool[t + '-' + r] || 0;
   function blockReason(g, r, x) {
     const rm = R[r];
-    if (rm.owner === g.team) return '우리 팀 땅입니다';
+    if (rm.owner === g.team && !rm.duel) return '우리 팀 땅입니다';
     if (x < rm.shield) return `보호막 ${JR.fmtMs(rm.shield - x)} 남음`;
     const c = coolUntil(g.team, r) - x;
     if (c > 0) return `${JR.fmtMs(c)} 후 재도전 가능`;
@@ -180,24 +233,41 @@ JR.compute = function (setup, events, now) {
   }
   const note = (g, x, text, kind) => { g.notice = { at: x, text, kind }; };
   const feed = (x, text, kind, extra) => S.feed.push({ at: x, text, kind, ...extra });
+  const queueNotes = (r, x) => R[r].queue.forEach((gi, j) => note(G[gi], x, `${P(r)} 대기 ${j + 1}번째`, 'queue'));
+  const waitMsg = (r) => R[r].duel ? `${P(r)} 입장 · 대결 상대를 기다립니다 (${JR.fmtMs(S.cfg.duelWaitSec * 1000)} 지나면 수비대와 대결)` : `${P(r)} 입장 · 담당자가 시작을 누르면 도전합니다`;
 
+  // 대결 방의 두 번째 자리를 대기열에서 채움 (앞 조와 다른 팀만)
+  function fillSecond(r, x) {
+    const rm = R[r], f = rm.front;
+    if (!rm.duel || !f || f.started || f.g2 >= 0) return;
+    const j = rm.queue.findIndex(gi => G[gi].team !== G[f.g].team);
+    if (j < 0) return;
+    const gi = rm.queue.splice(j, 1)[0];
+    f.g2 = gi; f.since2 = x;
+    note(G[f.g], x, `${P(r)} 대결 상대 도착: ${JR.groupName(setup, gi)}`, 'turn');
+    note(G[gi], x, `${P(r)} 대결 상대: ${JR.groupName(setup, f.g)} · 담당자에게 가세요`, 'turn');
+  }
   function promote(r, x) {
     const rm = R[r];
     while (!rm.front && rm.queue.length) {
       const g = G[rm.queue.shift()], why = blockReason(g, r, x);
-      if (!why) { rm.front = { g: g.i, since: x, started: false }; note(g, x, `${P(r)} 차례입니다. 담당자에게 가세요`, 'turn'); }
+      if (!why) { rm.front = { g: g.i, g2: -1, since: x, since2: 0, started: false, npc: false }; note(g, x, rm.duel ? waitMsg(r) : `${P(r)} 차례입니다. 담당자에게 가세요`, 'turn'); }
       else { g.loc = -1; note(g, x, `${P(r)}: ${why}. 광장으로 돌아갑니다`, 'bump'); }
     }
-    rm.queue.forEach((gi, j) => note(G[gi], x, `${P(r)} 대기 ${j + 1}번째`, 'queue'));
+    fillSecond(r, x);
+    queueNotes(r, x);
   }
   function removeGroup(g, x) {
     if (g.loc < 0) return;
-    const r = g.loc, rm = R[r];
+    const r = g.loc, rm = R[r], f = rm.front;
     g.loc = -1;
-    if (rm.front && rm.front.g === g.i) { rm.front = null; promote(r, x); }
-    else { rm.queue = rm.queue.filter(i => i !== g.i); rm.queue.forEach((gi, j) => note(G[gi], x, `${P(r)} 대기 ${j + 1}번째`, 'queue')); }
+    if (f && f.g === g.i) {
+      if (f.g2 >= 0 && !f.started) { f.g = f.g2; f.g2 = -1; f.since = f.since2 || x; f.since2 = 0; note(G[f.g], x, waitMsg(r), 'turn'); fillSecond(r, x); queueNotes(r, x); }
+      else { rm.front = null; promote(r, x); }
+    } else if (f && f.g2 === g.i) { f.g2 = -1; f.since2 = 0; if (!f.started) note(G[f.g], x, waitMsg(r), 'turn'); fillSecond(r, x); queueNotes(r, x); }
+    else { rm.queue = rm.queue.filter(i => i !== g.i); queueNotes(r, x); }
   }
-  function capture(r, g, x) {
+  function capture(r, g, x, how) {
     const rm = R[r], prev = rm.owner;
     if (prev >= 0 && prev !== g.team) {
       S.cool[prev + '-' + r] = x + S.cfg.coolSec * 1000;
@@ -205,63 +275,91 @@ JR.compute = function (setup, events, now) {
     }
     rm.owner = g.team; rm.by = g.i; rm.shield = x + S.cfg.shieldSec * 1000; rm.capAt = x;
     g.caps++; S.succ[g.team]++;
-    note(g, x, `성공! ${P(r)}을 점령했습니다`, 'win');
+    if (!g.got.includes(r)) g.got.push(r);
+    note(g, x, `${how || '성공'}! ${JR.josa(P(r), '을', '를')} 점령했습니다`, 'win');
     const who = JR.groupName(setup, g.i);
-    feed(x, prev >= 0 && prev !== g.team ? `${who}, ${JR.TEAMS[prev].name} 팀에게서 ${P(r)}을 빼앗았습니다!` : `${who}, ${P(r)} 점령!`, 'cap', { r, team: g.team, prev });
+    feed(x, prev >= 0 && prev !== g.team ? `${who}, ${TN(prev)} 팀에게서 ${JR.josa(P(r), '을', '를')} 빼앗았습니다!` : `${who}, ${P(r)} 점령!`, 'cap', { r, team: g.team, prev });
+  }
+  function defend(r, g, x) {
+    const rm = R[r];
+    rm.shield = x + S.cfg.shieldSec * 1000; S.succ[g.team]++;
+    if (!g.got.includes(r)) g.got.push(r);
+    note(g, x, `대결 승리! ${JR.josa(P(r), '을', '를')} 지켜 냈습니다`, 'win');
+    feed(x, `${JR.groupName(setup, g.i)}, ${JR.josa(P(r), '을', '를')} 지켜 냈습니다!`, 'cap', { r, team: g.team, prev: g.team });
   }
   function endRound(x) {
     R.forEach(rm => { rm.front = null; rm.queue = []; });
-    G.forEach(g => { if (g.loc >= 0) note(g, x, '타임 종료 · 진행 중이던 도전은 인정되지 않습니다', 'end'); g.loc = -1; });
-    const cnt = Array(T).fill(0);
-    R.forEach(rm => { if (rm.owner >= 0) cnt[rm.owner]++; });
-    cnt.forEach((c, i) => { S.scores[i] += c; });
-    S.history.push({ round: S.round, cnt, succ: S.succ.slice(), endAt: x });
+    G.forEach(g => { if (g.loc >= 0) note(g, x, '라운드 종료 · 진행 중이던 도전은 인정되지 않습니다', 'end'); g.loc = -1; });
+    const rule = JR.ruleOf(setup, S.round), owners = R.map(rm => rm.owner);
+    const cnt = Array(T).fill(0), lines = Array(T).fill(0), pts = Array(T).fill(0);
+    owners.forEach(o => { if (o >= 0) cnt[o]++; });
+    if (rule.bingo > 0) JR.bingoLines(setup, owners).forEach(L => { lines[owners[L[0]]]++; });
+    for (let t = 0; t < T; t++) { pts[t] = cnt[t] * rule.pts + lines[t] * rule.bingo; S.scores[t] += pts[t]; }
+    S.history.push({ round: S.round, cnt, lines, pts, rule, succ: S.succ.slice(), endAt: x });
     S.phase = S.round >= S.cfg.rounds ? 'final' : 'ended';
     S.endAt = x;
-    feed(x, `${S.round}타임 종료`, 'round');
+    feed(x, `${JR.roundTitle(setup, S.round)} 종료`, 'round');
   }
-  // 시간이 흐르며 저절로 일어나는 일: 타임 종료, 입장 후 시작 없음 → 자동 취소
+  // 시간이 흐르며 저절로 일어나는 일: 라운드 종료, 입장 후 시작 없음 → 자동 취소
+  function deadline(rm) {
+    const f = rm.front;
+    if (!f || f.started) return Infinity;
+    if (rm.duel && f.g2 < 0) return f.since + (S.cfg.duelWaitSec + S.cfg.enterSec) * 1000;
+    return Math.max(f.since, f.since2 || 0) + S.cfg.enterSec * 1000;
+  }
   function advance(x) {
     for (;;) {
       if (S.phase !== 'running') return;
       let best = S.roundStart + S.cfg.roundSec * 1000, br = -1;
-      for (let r = 0; r < NR; r++) {
-        const f = R[r].front;
-        if (f && !f.started) { const d = f.since + S.cfg.enterSec * 1000; if (d < best) { best = d; br = r; } }
-      }
+      for (let r = 0; r < NR; r++) { const d = deadline(R[r]); if (d < best) { best = d; br = r; } }
       if (best > x) return;
       if (br < 0) endRound(best);
       else {
-        const rm = R[br], g = G[rm.front.g];
-        rm.front = null; g.loc = -1;
-        note(g, best, `${P(br)}: 시간 안에 시작하지 않아 입장이 취소되었습니다`, 'bump');
+        const rm = R[br], f = rm.front;
+        rm.front = null;
+        for (const gi of [f.g, f.g2]) if (gi >= 0) { G[gi].loc = -1; note(G[gi], best, `${P(br)}: 시간 안에 시작하지 않아 입장이 취소되었습니다`, 'bump'); }
         promote(br, best);
       }
     }
   }
+  function finishFront(r) {
+    const f = R[r].front; R[r].front = null;
+    for (const gi of [f.g, f.g2]) if (gi >= 0) { G[gi].loc = -1; G[gi].tries++; }
+    return f;
+  }
 
   function apply(e, x) {
     const gi = e.groupId, r = e.roomId;
-    const g = gi != null ? G[gi] : null, rm = r != null && r >= 0 ? R[r] : null;
-    if ((gi != null && !g) || (r != null && r >= 0 && !rm)) return '잘못된 조 또는 방';
+    const g = gi != null && gi >= 0 ? G[gi] : null, rm = r != null && r >= 0 ? R[r] : null;
+    if ((gi != null && gi >= 0 && !g) || (r != null && r >= 0 && !rm)) return '잘못된 조 또는 방';
     switch (e.type) {
       case 'CONFIG':
         for (const [k] of JR.CFG_INFO) if (e.cfg && Number.isFinite(+e.cfg[k]) && +e.cfg[k] >= 0) S.cfg[k] = +e.cfg[k];
         return null;
-      case 'ROUND_START':
-        if (S.phase === 'running') return '이미 타임이 진행 중입니다';
-        if (S.round >= S.cfg.rounds) return '모든 타임이 끝났습니다';
-        S.round++; S.phase = 'running'; S.roundStart = x; S.succ = Array(T).fill(0); S.cool = {};
-        R.forEach(m => { m.owner = -1; m.by = -1; m.shield = 0; m.capAt = 0; m.front = null; m.queue = []; m.lost = []; });
-        G.forEach(g2 => { g2.loc = -1; g2.notice = null; });
-        feed(x, `${S.round}타임 시작!`, 'round');
+      case 'REVEAL':
+        if (!(e.round >= 1)) return '잘못된 라운드';
+        S.revealed.add(+e.round);
         return null;
+      case 'ROUND_START': {
+        if (S.phase === 'running') return '이미 라운드가 진행 중입니다';
+        if (S.round >= S.cfg.rounds) return '모든 라운드가 끝났습니다';
+        S.round++; S.phase = 'running'; S.roundStart = x; S.succ = Array(T).fill(0); S.cool = {};
+        S.revealed.add(S.round);
+        const rule = JR.ruleOf(setup, S.round);
+        R.forEach(m => {
+          if (!rule.keep) { m.owner = -1; m.by = -1; m.capAt = 0; }
+          m.shield = 0; m.front = null; m.queue = []; m.lost = [];
+        });
+        G.forEach(g2 => { g2.loc = -1; g2.notice = null; });
+        feed(x, `${JR.roundTitle(setup, S.round)} 시작!` + (S.round > 1 ? (rule.keep ? ' · 영토 유지' : ' · 모든 영토 초기화') : ''), 'round');
+        return null;
+      }
       case 'ROUND_END':
-        if (S.phase !== 'running') return '진행 중인 타임이 없습니다';
+        if (S.phase !== 'running') return '진행 중인 라운드가 없습니다';
         endRound(x);
         return null;
     }
-    if (S.phase !== 'running') return S.phase === 'idle' ? '아직 타임이 시작되지 않았습니다' : '타임이 끝났습니다. 다음 타임을 기다려 주세요';
+    if (S.phase !== 'running') return S.phase === 'idle' ? '아직 라운드가 시작되지 않았습니다' : '라운드가 끝났습니다. 다음 라운드를 기다려 주세요';
     switch (e.type) {
       case 'ENTER': {
         if (!g || !rm) return '잘못된 조 또는 방';
@@ -269,46 +367,75 @@ JR.compute = function (setup, events, now) {
         if (g.loc >= 0) return g.loc === r ? '이미 이 방에 입장해 있습니다' : '이미 다른 방에 입장해 있습니다';
         const why = blockReason(g, r, x);
         if (why) return why;
-        if (rm.front && rm.queue.length >= S.cfg.queueMax) return '대기열이 가득 찼습니다';
+        const f = rm.front;
+        const second = rm.duel && f && !f.started && f.g2 < 0 && G[f.g].team !== g.team;
+        if (f && !second && rm.queue.length >= S.cfg.queueMax) return '대기열이 가득 찼습니다';
         g.loc = r;
-        if (!rm.front) { rm.front = { g: g.i, since: x, started: false }; note(g, x, `${P(r)} 입장 · 담당자가 시작을 누르면 도전합니다`, 'turn'); }
-        else { rm.queue.push(g.i); note(g, x, `${P(r)} 대기 ${rm.queue.length}번째`, 'queue'); }
+        if (!f) { rm.front = { g: g.i, g2: -1, since: x, since2: 0, started: false, npc: false }; note(g, x, waitMsg(r), 'turn'); }
+        else if (second) {
+          f.g2 = g.i; f.since2 = x;
+          note(G[f.g], x, `${P(r)} 대결 상대 도착: ${JR.groupName(setup, g.i)}`, 'turn');
+          note(g, x, `${P(r)} 대결 상대: ${JR.groupName(setup, f.g)} · 담당자가 시작을 누르면 대결합니다`, 'turn');
+        } else { rm.queue.push(g.i); note(g, x, `${P(r)} 대기 ${rm.queue.length}번째`, 'queue'); }
         return null;
       }
       case 'CANCEL': {
         if (!g || !rm) return '잘못된 조 또는 방';
         if (g.loc !== r) return '이 방에 입장해 있지 않습니다';
-        if (rm.front && rm.front.g === g.i && rm.front.started) return '이미 도전이 시작되었습니다';
+        if (inFront(rm, g.i) && rm.front.started) return '이미 도전이 시작되었습니다';
         removeGroup(g, x);
         note(g, x, `${P(r)} 입장을 취소했습니다`, 'info');
         return null;
       }
       case 'START': {
         if (!rm) return '잘못된 방';
-        if (!rm.front) return '입장한 조가 없습니다';
-        if (rm.front.started) return '이미 도전 중입니다';
-        if (gi != null && rm.front.g !== gi) return '화면이 바뀌었습니다. 다시 확인해 주세요';
-        rm.front.started = true; rm.front.startedAt = x;
-        note(G[rm.front.g], x, `${P(r)} 도전 시작!`, 'play');
+        const f = rm.front;
+        if (!f) return '입장한 조가 없습니다';
+        if (f.started) return '이미 도전 중입니다';
+        if (gi != null && gi >= 0 && f.g !== gi) return '화면이 바뀌었습니다. 다시 확인해 주세요';
+        if (rm.duel) {
+          if (e.npc) {
+            if (f.g2 >= 0) return '대결 상대가 와 있습니다. 대결로 시작하세요';
+            if (x < f.since + S.cfg.duelWaitSec * 1000) return '아직 대결 상대를 기다리는 시간입니다';
+            f.npc = true;
+          } else if (f.g2 < 0) return '대결 상대가 아직 없습니다';
+        }
+        f.started = true; f.startedAt = x;
+        for (const k of [f.g, f.g2]) if (k >= 0) note(G[k], x, rm.duel ? (f.npc ? `${P(r)} 수비대와 대결 시작!` : `${P(r)} 대결 시작!`) : `${P(r)} 도전 시작!`, 'play');
         return null;
       }
       case 'SUCCESS': case 'FAIL': {
         if (!rm) return '잘못된 방';
-        if (!rm.front || !rm.front.started) return '진행 중인 도전이 없습니다';
-        if (gi != null && rm.front.g !== gi) return '화면이 바뀌었습니다. 다시 확인해 주세요';
-        const pg = G[rm.front.g];
-        pg.tries++; rm.front = null; pg.loc = -1;
-        if (e.type === 'SUCCESS') capture(r, pg, x);
-        else note(pg, x, `${P(r)} 도전 실패. 다른 땅에 도전해 보세요`, 'fail');
+        const f = rm.front;
+        if (!f || !f.started) return '진행 중인 도전이 없습니다';
+        if (rm.duel && !f.npc) return '대결은 이긴 조를 골라 주세요';
+        if (gi != null && gi >= 0 && f.g !== gi) return '화면이 바뀌었습니다. 다시 확인해 주세요';
+        const pg = G[f.g];
+        finishFront(r);
+        if (e.type === 'SUCCESS') {
+          if (rm.duel && rm.owner === pg.team) defend(r, pg, x);
+          else capture(r, pg, x, rm.duel ? '수비대를 이겼습니다' : '성공');
+        } else note(pg, x, rm.duel ? `${P(r)} 수비대에게 졌습니다. 다른 땅에 도전해 보세요` : `${P(r)} 도전 실패. 다른 땅에 도전해 보세요`, 'fail');
+        promote(r, x);
+        return null;
+      }
+      case 'DUEL_WIN': {
+        if (!rm || !rm.duel) return '대결 부스가 아닙니다';
+        const f = rm.front;
+        if (!f || !f.started || f.npc) return '진행 중인 대결이 없습니다';
+        if (gi !== f.g && gi !== f.g2) return '화면이 바뀌었습니다. 다시 확인해 주세요';
+        const loser = G[gi === f.g ? f.g2 : f.g];
+        finishFront(r);
+        if (rm.owner === g.team) defend(r, g, x); else capture(r, g, x, '대결 승리');
+        note(loser, x, `${P(r)} 대결에서 졌습니다. 다른 땅에 도전해 보세요`, 'fail');
         promote(r, x);
         return null;
       }
       case 'VOID': {
         if (!rm) return '잘못된 방';
         if (!rm.front) return '입장한 조가 없습니다';
-        const pg = G[rm.front.g];
-        rm.front = null; pg.loc = -1;
-        note(pg, x, `${P(r)} 도전이 무효 처리되었습니다`, 'bump');
+        const f = rm.front; rm.front = null;
+        for (const k of [f.g, f.g2]) if (k >= 0) { G[k].loc = -1; note(G[k], x, `${P(r)} 도전이 무효 처리되었습니다`, 'bump'); }
         promote(r, x);
         return null;
       }
@@ -317,7 +444,9 @@ JR.compute = function (setup, events, now) {
         removeGroup(g, x);
         if (!rm) { note(g, x, '본부가 광장으로 옮겼습니다', 'info'); return null; }
         g.loc = r;
-        if (!rm.front) rm.front = { g: g.i, since: x, started: false };
+        const f = rm.front;
+        if (!f) rm.front = { g: g.i, g2: -1, since: x, since2: 0, started: false, npc: false };
+        else if (rm.duel && !f.started && f.g2 < 0 && G[f.g].team !== g.team) { f.g2 = g.i; f.since2 = x; }
         else rm.queue.push(g.i);
         note(g, x, `본부가 ${P(r)}(으)로 옮겼습니다`, 'info');
         return null;
@@ -337,7 +466,18 @@ JR.compute = function (setup, events, now) {
   advance(now);
 
   S.check = (gi, r, x) => blockReason(G[gi], r, x);
+  // 이 조가 지금 이 방에 들어갈 수 있는지 (대기열 포함)
+  S.canEnter = (gi, r, x) => {
+    const why = blockReason(G[gi], r, x); if (why) return why;
+    const rm = R[r], f = rm.front;
+    const second = rm.duel && f && !f.started && f.g2 < 0 && G[f.g].team !== G[gi].team;
+    return f && !second && rm.queue.length >= S.cfg.queueMax ? '대기열이 가득 찼습니다' : null;
+  };
+  S.inFront = inFront;
   S.roundEndAt = S.roundStart + S.cfg.roundSec * 1000;
+  S.rule = JR.ruleOf(setup, Math.max(1, S.round));
+  S.nextVisible = () => { const n = S.round + 1; return n <= S.cfg.rounds && (!JR.ruleOf(setup, n).secret || S.revealed.has(n)); };
+  S.liveLines = () => (S.phase === 'running' && S.rule.bingo > 0) ? JR.bingoLines(setup, R.map(rm => rm.owner)) : [];
   return S;
 };
 
@@ -349,14 +489,16 @@ JR.describe = function (e, setup, byId) {
   switch (e.type) {
     case 'ENTER': return `${G} → ${L} 입장 (${who})`;
     case 'CANCEL': return `${G} ${L} 입장 취소 (${who})`;
-    case 'START': return `${L} · ${G} 도전 시작`;
+    case 'START': return `${L} · ${G} ${e.npc ? '수비대와 대결 시작' : '도전 시작'}`;
     case 'SUCCESS': return `${L} · ${G} 성공${e.eff != null && e.by === 'admin' ? ' (정정)' : ''}`;
     case 'FAIL': return `${L} · ${G} 실패${e.eff != null && e.by === 'admin' ? ' (정정)' : ''}`;
+    case 'DUEL_WIN': return `${L} · ${G} 대결 승리${e.eff != null && e.by === 'admin' ? ' (정정)' : ''}`;
     case 'VOID': return `${L} 도전 무효 (본부)`;
+    case 'REVEAL': return `${e.round}라운드 규칙 공개`;
     case 'MOVE': return `${G} 위치 강제 수정 → ${e.roomId >= 0 ? L : '광장'}`;
     case 'UNDO': { const t = byId && byId[e.target]; return '되돌리기: ' + (t ? JR.describe(t, setup, byId) : '?'); }
-    case 'ROUND_START': return '타임 시작';
-    case 'ROUND_END': return '타임 종료 (본부)';
+    case 'ROUND_START': return '라운드 시작';
+    case 'ROUND_END': return '라운드 종료 (본부)';
     case 'CONFIG': return '설정 변경: ' + Object.entries(e.cfg || {}).map(([k, v]) => ((JR.CFG_INFO.find(c => c[0] === k) || [])[1] || k) + ' ' + v).join(', ');
   }
   return e.type;
@@ -367,15 +509,23 @@ JR.legendHTML = setup => JR.TEAMS.slice(0, setup.teams).map((t, i) => {
   return `<span class="lg"><svg width="40" height="26" aria-hidden="true"><rect width="40" height="26" rx="5" fill="${t.color}"/><rect width="40" height="26" rx="5" fill="url(#p${i})" opacity=".3"/></svg><b>${t.sym} ${t.name}</b><span class="sub">${gs}조</span></span>`;
 }).join('');
 
+// 다음 라운드 규칙 카드 (공개된 경우)
+JR.nextRuleHTML = function (setup, st) {
+  const n = st.round + 1;
+  if (n > st.cfg.rounds) return '';
+  if (!st.nextVisible()) return `<div class="rulecard"><b>${n}라운드 규칙은 곧 공개됩니다</b></div>`;
+  return `<div class="rulecard"><h3>다음 · ${JR.esc(JR.roundTitle(setup, n))}</h3><ul>${JR.ruleLines(setup, n).map(x => `<li>${JR.esc(x)}</li>`).join('')}</ul></div>`;
+};
 JR.settlementHTML = function (setup, st) {
   const h = st.history[st.history.length - 1];
   if (!h) return '';
-  const last = st.phase === 'final', show = last ? st.scores : h.cnt, max = Math.max(1, ...show), T = setup.teams;
-  const bar = (c, i, unit) => `<div class="bar"><span>${JR.teamLabel(i)}</span><i style="width:${c / max * 100}%;background:${JR.TEAMS[i].color}"></i><span>${c}${unit}</span></div>`;
-  let s = `<h2>${last ? '최종 결과' : h.round + '타임 종료'}</h2>` + show.map((c, i) => bar(c, i, last ? '점' : '땅')).join('');
+  const last = st.phase === 'final', show = last ? st.scores : h.pts, max = Math.max(1, ...show), T = setup.teams;
+  const bar = (c, i) => `<div class="bar"><span>${JR.teamLabel(i)}</span><i style="width:${c / max * 100}%;background:${JR.TEAMS[i].color}"></i><span>${c}점</span></div>`;
+  const detail = (x, i) => `${x.cnt[i]}땅×${x.rule.pts}` + (x.lines[i] ? ` + ${x.lines[i]}줄×${x.rule.bingo}` : '');
+  let s = `<h2>${last ? '최종 결과' : JR.esc(JR.roundTitle(setup, h.round)) + ' 종료'}</h2>` + show.map((c, i) => bar(c, i)).join('');
   if (last) {
-    s += `<table class="rt"><tr><th></th>${st.history.map(x => `<th>${x.round}타임</th>`).join('')}<th>합계</th></tr>` +
-      [...Array(T)].map((_, i) => `<tr><td>${JR.teamLabel(i)}</td>${st.history.map(x => `<td>${x.cnt[i]}</td>`).join('')}<td><b>${st.scores[i]}</b></td></tr>`).join('') + '</table>';
+    s += `<table class="rt"><tr><th></th>${st.history.map(x => `<th>${x.round}R</th>`).join('')}<th>합계</th></tr>` +
+      [...Array(T)].map((_, i) => `<tr><td>${JR.teamLabel(i)}</td>${st.history.map(x => `<td>${x.pts[i]}</td>`).join('')}<td><b>${st.scores[i]}</b></td></tr>`).join('') + '</table>';
     const top = Math.max(...st.scores), tied = st.scores.map((c, i) => c === top ? i : -1).filter(i => i >= 0);
     if (tied.length > 1) {
       const succ = i => st.history.reduce((a, x) => a + x.succ[i], 0);
@@ -384,7 +534,9 @@ JR.settlementHTML = function (setup, st) {
     const best = key => { const m = Math.max(...st.groups.map(g => g[key])); return m > 0 ? st.groups.filter(g => g[key] === m).map(g => JR.groupName(setup, g.i)).join(', ') + ` (${m}번)` : '없음'; };
     s += `<p>최다 점령 조: <b>${best('caps')}</b><br>최다 도전 조: <b>${best('tries')}</b></p>`;
   } else {
-    s += `<p>지금까지 합계: ${st.scores.map((c, i) => JR.TEAMS[i].name + ' ' + c).join(' · ')}<br>다음 타임은 지도를 비우고 새로 시작합니다.</p>`;
+    s += `<p>${[...Array(T)].map((_, i) => `${JR.TEAMS[i].name} ${detail(h, i)}`).join(' · ')}</p>`;
+    s += `<p>누적 승점: ${st.scores.map((c, i) => `<b>${JR.TEAMS[i].name} ${c}</b>`).join(' · ')}</p>`;
+    s += JR.nextRuleHTML(setup, st);
   }
   return s;
 };
